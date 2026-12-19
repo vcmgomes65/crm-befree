@@ -174,6 +174,7 @@ const criarContratoVazio = () => ({
   assinaturaContrato: "",
   aceiteTermos: false,
   dataHoraAssinatura: "",
+  clienteNovo: true,
 });
 
 const criarFormularioVazio = () => ({
@@ -215,6 +216,8 @@ const criarFormularioVazio = () => ({
   assinatura: "",
   // 6. Contrato & Pacote
   contrato: criarContratoVazio(),
+  // 7. Controle de Sessões e Pulsos
+  sessoesRealizadas: [],
 });
 
 function verificarAlertas(cliente) {
@@ -234,6 +237,13 @@ function formatarWhatsAppLink(celular, mensagem = "") {
   const numero = digitos.startsWith("55") ? digitos : `55${digitos}`;
   const queryMsg = mensagem ? `?text=${encodeURIComponent(mensagem)}` : "";
   return `https://wa.me/${numero}${queryMsg}`;
+}
+
+function formatarBRL(val) {
+  return Number(val || 0).toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+  });
 }
 
 // ==========================================
@@ -872,9 +882,6 @@ function AbaContrato({ dados, setDados, onSave, salvando }) {
   const valorParcela = totalFinal / parcelas;
   const valorEfetivoSessao = numSessoes > 0 ? totalFinal / numSessoes : 0;
 
-  const formatarBRL = (val) =>
-    val.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-
   return (
     <div className="space-y-5">
       {/* Formulário da Atendente */}
@@ -986,6 +993,16 @@ function AbaContrato({ dados, setDados, onSave, salvando }) {
               />
             </div>
           </div>
+
+          <label className="flex items-center gap-2 sm:col-span-2 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={contrato.clienteNovo !== false}
+              onChange={(e) => atualizarContrato("clienteNovo", e.target.checked)}
+              className="accent-teal-600"
+            />
+            Primeira compra deste cliente (Cliente Novo)
+          </label>
         </div>
 
         {/* Resumo Calculado */}
@@ -1079,7 +1096,6 @@ function AbaContrato({ dados, setDados, onSave, salvando }) {
             indicadas no quadro-resumo. A inclusão de novas regiões ou serviços dependerá de
             contratação adicional, mediante concordância expressa do CONTRATANTE.
           </p>
-
           <p>
             <strong>CLÁUSULA 2 – DO PREÇO E DAS CONDIÇÕES DE PAGAMENTO -</strong> O
             CONTRATANTE pagará o valor total indicado no quadro-resumo, conforme a forma de
@@ -1093,7 +1109,6 @@ function AbaContrato({ dados, setDados, onSave, salvando }) {
             dos direitos legais deste. O CONTRATANTE poderá antecipar pagamentos, total ou
             parcialmente, observadas as reduções legalmente aplicáveis.
           </p>
-
           <p>
             <strong>CLÁUSULA 3 – DA EXECUÇÃO DOS SERVIÇOS -</strong> 3.1. As sessões serão
             realizadas por profissionais legalmente habilitados e capacitados para operar o
@@ -1107,7 +1122,6 @@ function AbaContrato({ dados, setDados, onSave, salvando }) {
             orientações técnicas aplicáveis. O intervalo inicialmente estimado entre as
             sessões poderá variar, não constituindo obrigação de realização em datas fixas.
           </p>
-
           <p>
             <strong>CLÁUSULA 4 – DA ANAMNESE E DAS INFORMAÇÕES DE SAÚDE -</strong> O
             CONTRATANTE deverá preencher corretamente a ficha de anamnese e informar todas
@@ -1126,7 +1140,6 @@ function AbaContrato({ dados, setDados, onSave, salvando }) {
             comprometer a segurança do procedimento e será considerada na apuração de
             eventual responsabilidade, sem afastar os deveres legais da CONTRATADA.
           </p>
-
           <p>
             <strong>CLÁUSULA 5 - DOS RESULTADOS E DAS LIMITAÇÕES DO TRATAMENTO -</strong> O
             CONTRATANTE declara estar ciente de que a resposta à luz intensa pulsada varia
@@ -1142,7 +1155,6 @@ function AbaContrato({ dados, setDados, onSave, salvando }) {
             CONTRATANTE declara ter recebido informações claras sobre as características,
             limitações e expectativas razoáveis do tratamento.
           </p>
-
           <p>
             <strong>CLÁUSULA 6 – DAS ORIENTAÇÕES E DOS CUIDADOS -</strong> O CONTRATANTE
             compromete-se a seguir as orientações fornecidas antes e depois de cada sessão.
@@ -1157,7 +1169,6 @@ function AbaContrato({ dados, setDados, onSave, salvando }) {
             deverá orientar o CONTRATANTE quanto às medidas adequadas de acompanhamento e
             avaliação, conforme a natureza da intercorrência.
           </p>
-
           <p>
             <strong>CLÁUSULA 7 - DOS RISCOS E DAS INTERCORRÊNCIAS -</strong> O CONTRATANTE
             declara estar ciente de que a luz intensa pulsada pode ocasionar efeitos
@@ -1172,7 +1183,6 @@ function AbaContrato({ dados, setDados, onSave, salvando }) {
             responsabilidade legal da CONTRATADA por eventuais falhas na prestação do
             serviço.
           </p>
-
           <p>
             <strong>CLÁUSULA 8 - DOS AGENDAMENTOS, CANCELAMENTOS E REAGENDAMENTOS -</strong>{" "}
             As sessões serão realizadas mediante agendamento prévio. O CONTRATANTE deverá
@@ -1188,7 +1198,6 @@ function AbaContrato({ dados, setDados, onSave, salvando }) {
             identificada na avaliação, deverá ser reagendada, sem cobrança de sessão
             adicional.
           </p>
-
           <p>
             <strong>CLÁUSULA 9 – DA VIGÊNCIA E DA VALIDADE DO PACOTE -</strong> O contrato
             terá início na data de sua assinatura e permanecerá vigente até a conclusão das
@@ -1200,7 +1209,6 @@ function AbaContrato({ dados, setDados, onSave, salvando }) {
             prazo de validade e as condições de utilização do pacote no momento da
             contratação.
           </p>
-
           <p>
             <strong>CLÁUSULA 10 - DO CANCELAMENTO E DA RESCISÃO -</strong> O CONTRATANTE
             poderá solicitar o cancelamento do contrato a qualquer momento, mediante
@@ -1223,7 +1231,6 @@ function AbaContrato({ dados, setDados, onSave, salvando }) {
             contrato em caso de descumprimento contratual relevante, mediante comunicação ao
             CONTRATANTE e observância dos direitos legais aplicáveis.
           </p>
-
           <p>
             <strong>CLÁUSULA 11 - DO DIREITO DE ARREPENDIMENTO -</strong> Quando este
             contrato for assinado fora do estabelecimento comercial da CONTRATADA, inclusive
@@ -1236,7 +1243,6 @@ function AbaContrato({ dados, setDados, onSave, salvando }) {
             atualizados, pelo mesmo meio de pagamento utilizado, no prazo máximo de 5 (cinco)
             dias úteis.
           </p>
-
           <p>
             <strong>CLÁUSULA 12 – DA PROTEÇÃO DE DADOS PESSOAIS (LGPD) -</strong> A
             CONTRATADA tratará os dados pessoais do CONTRATANTE para finalidades relacionadas
@@ -1250,7 +1256,6 @@ function AbaContrato({ dados, setDados, onSave, salvando }) {
             dados pessoais para finalidades incompatíveis com aquelas informadas ao
             CONTRATANTE.
           </p>
-
           <p>
             <strong>CLÁUSULA 13 - DO REGISTRO FOTOGRÁFICO E USO DE IMAGEM -</strong>{" "}
             Fotografias poderão ser realizadas para registro técnico e acompanhamento da
@@ -1263,7 +1268,6 @@ function AbaContrato({ dados, setDados, onSave, salvando }) {
             solicitação, respeitados os limites legais e os usos legitimamente realizados
             antes da revogação.
           </p>
-
           <p>
             <strong>CLÁUSULA 14 - DAS COMUNICAÇÕES -</strong> As comunicações relativas a
             agendamentos, pagamentos, orientações e assuntos contratuais poderão ocorrer
@@ -1271,7 +1275,6 @@ function AbaContrato({ dados, setDados, onSave, salvando }) {
             dados de contato atualizados. As comunicações eletrônicas poderão ser utilizadas
             como meio de registro das solicitações e manifestações das partes.
           </p>
-
           <p>
             <strong>CLÁUSULA 15 - DAS DISPOSIÇÕES GERAIS -</strong> Este contrato não
             representa promessa de resultado estético específico, mas obrigação de prestação
@@ -1283,14 +1286,12 @@ function AbaContrato({ dados, setDados, onSave, salvando }) {
             deverá ser disponibilizado ao CONTRATANTE, que declara ter tido oportunidade de
             ler e esclarecer suas dúvidas antes da assinatura.
           </p>
-
           <p>
             <strong>CLÁUSULA 16 – DO FORO -</strong> Fica assegurado ao CONTRATANTE o direito
             de recorrer ao foro legalmente competente, inclusive ao de seu domicílio, quando
             aplicável, conforme a legislação de proteção ao consumidor. E, por estarem de
             acordo, as partes assinam o presente instrumento.
           </p>
-
           <div className="pt-2 border-t border-slate-200">
             <p className="font-bold uppercase text-center mb-1">
               Declaração de Ciência do Contratante
@@ -1381,6 +1382,994 @@ function AbaContrato({ dados, setDados, onSave, salvando }) {
 }
 
 // ==========================================
+// COMPONENTE: CONTROLE DE SESSÕES & PULSOS DO CLIENTE
+// ==========================================
+function AbaSessoes({ dados, setDados, onSave, salvando }) {
+  const [novaData, setNovaData] = useState(new Date().toISOString().split("T")[0]);
+  const [novaRegiao, setNovaRegiao] = useState(dados.contrato?.servicos || "");
+  const [profissional, setProfissional] = useState(dados.responsavel || "");
+  const [pulsos, setPulsos] = useState("");
+  const [novaObs, setNovaObs] = useState("");
+
+  const totalCompradas = Number(dados.contrato?.numSessoes) || 0;
+  const realizadas = Array.isArray(dados.sessoesRealizadas)
+    ? dados.sessoesRealizadas
+    : [];
+  const totalRealizadas = realizadas.length;
+  const restantes = Math.max(0, totalCompradas - totalRealizadas);
+  const progresso =
+    totalCompradas > 0
+      ? Math.min(100, Math.round((totalRealizadas / totalCompradas) * 100))
+      : 0;
+
+  const registrarSessao = () => {
+    if (!novaData) return;
+    if (totalCompradas > 0 && restantes <= 0) {
+      const confirmar = window.confirm(
+        "Este cliente já realizou todas as sessões contratadas. Deseja registrar mesmo assim?"
+      );
+      if (!confirmar) return;
+    }
+
+    const novaSessao = {
+      id: Date.now().toString(),
+      data: novaData,
+      regiao: novaRegiao.trim() || "Não informada",
+      profissional: profissional.trim() || "Não informado",
+      pulsos: Number(pulsos) || 0,
+      observacao: novaObs.trim(),
+    };
+
+    setDados({
+      ...dados,
+      sessoesRealizadas: [novaSessao, ...realizadas],
+    });
+    setPulsos("");
+    setNovaObs("");
+  };
+
+  const removerSessao = (id) => {
+    if (!window.confirm("Deseja estornar (excluir) esta sessão do histórico?")) return;
+    setDados({
+      ...dados,
+      sessoesRealizadas: realizadas.filter((s) => s.id !== id),
+    });
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Cards de Resumo */}
+      <div className="grid grid-cols-3 gap-3">
+        <div className="bg-white rounded-xl border border-slate-200 p-3.5 text-center">
+          <p className="text-[11px] text-slate-500">Compradas</p>
+          <p className="text-2xl font-bold text-slate-800 mt-0.5">{totalCompradas}</p>
+        </div>
+        <div className="bg-white rounded-xl border border-slate-200 p-3.5 text-center">
+          <p className="text-[11px] text-slate-500">Realizadas</p>
+          <p className="text-2xl font-bold text-teal-700 mt-0.5">{totalRealizadas}</p>
+        </div>
+        <div className="bg-teal-50 rounded-xl border border-teal-200 p-3.5 text-center">
+          <p className="text-[11px] text-teal-800 font-semibold">Restantes</p>
+          <p className="text-2xl font-bold text-teal-900 mt-0.5">{restantes}</p>
+        </div>
+      </div>
+
+      {/* Barra de Progresso */}
+      <div className="bg-white rounded-xl border border-slate-200 p-3.5 space-y-1.5">
+        <div className="flex justify-between text-xs font-semibold text-slate-700">
+          <span>Progresso do Pacote</span>
+          <span>
+            {totalRealizadas} de {totalCompradas} ({progresso}%)
+          </span>
+        </div>
+        <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+          <div
+            className="h-full bg-teal-600 transition-all duration-300"
+            style={{ width: `${progresso}%` }}
+          />
+        </div>
+      </div>
+
+      {/* Formulário para Registrar Nova Sessão */}
+      <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+        <h3 className="text-sm font-bold text-teal-800">Registrar Nova Sessão</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">
+              Data da Sessão
+            </label>
+            <input
+              type="date"
+              value={novaData}
+              onChange={(e) => setNovaData(e.target.value)}
+              className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-teal-500"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">
+              Técnica / Profissional
+            </label>
+            <input
+              type="text"
+              placeholder="Nome de quem atendeu"
+              value={profissional}
+              onChange={(e) => setProfissional(e.target.value)}
+              className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-teal-500"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">
+              Área / Região Tratada
+            </label>
+            <input
+              type="text"
+              placeholder="Ex.: Axila, virilha"
+              value={novaRegiao}
+              onChange={(e) => setNovaRegiao(e.target.value)}
+              className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-teal-500"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">
+              Pulsos Gastos (disparos)
+            </label>
+            <input
+              type="number"
+              min="0"
+              placeholder="Ex.: 120"
+              value={pulsos}
+              onChange={(e) => setPulsos(e.target.value)}
+              className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-teal-500"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-semibold text-slate-600 mb-1">
+              Observação (opcional)
+            </label>
+            <input
+              type="text"
+              placeholder="Ex.: Potência 14J, pele tranquila"
+              value={novaObs}
+              onChange={(e) => setNovaObs(e.target.value)}
+              className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-teal-500"
+            />
+          </div>
+        </div>
+        <div className="flex justify-end pt-1">
+          <button
+            type="button"
+            onClick={registrarSessao}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700"
+          >
+            <Plus className="w-4 h-4" /> Registrar e Abater 1 Sessão
+          </button>
+        </div>
+      </div>
+
+      {/* Histórico de Sessões Realizadas */}
+      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-200 bg-slate-50">
+          <h3 className="text-xs font-bold text-slate-700 uppercase">
+            Histórico de Sessões ({totalRealizadas})
+          </h3>
+        </div>
+        {realizadas.length === 0 ? (
+          <p className="p-6 text-center text-xs text-slate-400">
+            Nenhuma sessão registrada ainda para este cliente.
+          </p>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {realizadas.map((s, idx) => (
+              <div
+                key={s.id}
+                className="p-3.5 flex items-start justify-between gap-3 hover:bg-slate-50"
+              >
+                <div className="space-y-0.5 text-xs">
+                  <p className="font-bold text-slate-800">
+                    Sessão #{realizadas.length - idx} •{" "}
+                    {s.data.split("-").reverse().join("/")}
+                  </p>
+                  <p className="text-slate-600">
+                    <strong>Região:</strong> {s.regiao} &nbsp;|&nbsp;{" "}
+                    <strong>Pulsos:</strong> {Number(s.pulsos) || 0} &nbsp;|&nbsp;{" "}
+                    <strong>Técnica:</strong> {s.profissional}
+                  </p>
+                  {s.observacao && (
+                    <p className="text-slate-500 italic">{s.observacao}</p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removerSessao(s.id)}
+                  title="Estornar sessão"
+                  className="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Botão Salvar no Firebase */}
+      <div className="flex justify-end">
+        <button
+          type="button"
+          disabled={salvando || !dados.nome}
+          onClick={onSave}
+          className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-teal-600 text-white text-sm font-semibold hover:bg-teal-700 disabled:opacity-50"
+        >
+          <Save className="w-4 h-4" />
+          {salvando ? "Salvando..." : "Salvar Sessões no CRM"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ==========================================
+// RELATÓRIO 1: CONTRATOS ASSINADOS
+// ==========================================
+function ModalRelatorioContratos({ clientes, onClose }) {
+  const mesAtual = new Date().toISOString().slice(0, 7);
+  const [tipoFiltro, setTipoFiltro] = useState("mes");
+  const [mesSelecionado, setMesSelecionado] = useState(mesAtual);
+  const [dataInicio, setDataInicio] = useState("");
+  const [dataFim, setDataFim] = useState("");
+
+  const contratosFiltrados = useMemo(() => {
+    return clientes
+      .filter((c) => Boolean(c.contrato?.assinaturaContrato))
+      .map((c) => {
+        const ct = c.contrato || {};
+        const numSessoes = Number(ct.numSessoes) || 0;
+        const valorUnitario = Number(ct.valorUnitario) || 0;
+        const desconto = Number(ct.desconto) || 0;
+        const valorBruto = numSessoes * valorUnitario;
+        const valorPago = Math.max(0, valorBruto - desconto);
+        return {
+          id: c.id,
+          nome: c.nome,
+          dataContrato: ct.dataContrato || "",
+          valorBruto,
+          desconto,
+          valorPago,
+          formaPagamento: ct.formaPagamento || "-",
+          parcelas: Number(ct.parcelas) || 1,
+        };
+      })
+      .filter((item) => {
+        if (!item.dataContrato) return false;
+        if (tipoFiltro === "mes") {
+          return !mesSelecionado || item.dataContrato.startsWith(mesSelecionado);
+        }
+        if (dataInicio && item.dataContrato < dataInicio) return false;
+        if (dataFim && item.dataContrato > dataFim) return false;
+        return true;
+      })
+      .sort((a, b) => (b.dataContrato || "").localeCompare(a.dataContrato || ""));
+  }, [clientes, tipoFiltro, mesSelecionado, dataInicio, dataFim]);
+
+  const totais = useMemo(
+    () =>
+      contratosFiltrados.reduce(
+        (acc, item) => ({
+          bruto: acc.bruto + item.valorBruto,
+          desconto: acc.desconto + item.desconto,
+          pago: acc.pago + item.valorPago,
+        }),
+        { bruto: 0, desconto: 0, pago: 0 }
+      ),
+    [contratosFiltrados]
+  );
+
+  const exportarCSV = () => {
+    const cabecalho = [
+      "Data",
+      "Nome",
+      "Valor Bruto",
+      "Desconto",
+      "Valor Pago",
+      "Forma de Pagamento",
+      "Parcelas",
+    ];
+    const linhas = contratosFiltrados.map((i) => [
+      i.dataContrato,
+      `"${i.nome}"`,
+      i.valorBruto.toFixed(2).replace(".", ","),
+      i.desconto.toFixed(2).replace(".", ","),
+      i.valorPago.toFixed(2).replace(".", ","),
+      `"${i.formaPagamento}"`,
+      i.parcelas,
+    ]);
+    const csv =
+      "\uFEFF" + [cabecalho.join(";"), ...linhas.map((l) => l.join(";"))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `relatorio-contratos-${
+      tipoFiltro === "mes" ? mesSelecionado : "periodo"
+    }.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-3 overflow-y-auto">
+      <div className="bg-slate-50 w-full max-w-4xl rounded-2xl shadow-xl border border-slate-200 max-h-[92vh] overflow-y-auto p-4 sm:p-6 space-y-5">
+        <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+          <div>
+            <h2 className="text-lg font-bold text-teal-800">
+              Relatório de Contratos Assinados
+            </h2>
+            <p className="text-xs text-slate-500">Befree • Mamanguape</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={exportarCSV}
+              className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+            >
+              Exportar Excel (CSV)
+            </button>
+            <button
+              onClick={() => window.print()}
+              className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
+              title="Imprimir / Salvar PDF"
+            >
+              <Printer className="w-4 h-4" />
+            </button>
+            <button
+              onClick={onClose}
+              className="p-2 rounded-lg hover:bg-slate-200 text-slate-600"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-end gap-3">
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+              Filtrar por
+            </label>
+            <div className="flex gap-1 bg-slate-100 p-1 rounded-lg">
+              <button
+                type="button"
+                onClick={() => setTipoFiltro("mes")}
+                className={`px-3 py-1 rounded-md text-xs font-semibold ${
+                  tipoFiltro === "mes"
+                    ? "bg-white text-teal-800 shadow-sm"
+                    : "text-slate-600"
+                }`}
+              >
+                Mês
+              </button>
+              <button
+                type="button"
+                onClick={() => setTipoFiltro("periodo")}
+                className={`px-3 py-1 rounded-md text-xs font-semibold ${
+                  tipoFiltro === "periodo"
+                    ? "bg-white text-teal-800 shadow-sm"
+                    : "text-slate-600"
+                }`}
+              >
+                Datas
+              </button>
+            </div>
+          </div>
+
+          {tipoFiltro === "mes" ? (
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                Selecione o Mês
+              </label>
+              <input
+                type="month"
+                value={mesSelecionado}
+                onChange={(e) => setMesSelecionado(e.target.value)}
+                className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-teal-500"
+              />
+            </div>
+          ) : (
+            <>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  Data Inicial
+                </label>
+                <input
+                  type="date"
+                  value={dataInicio}
+                  onChange={(e) => setDataInicio(e.target.value)}
+                  className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-teal-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  Data Final
+                </label>
+                <input
+                  type="date"
+                  value={dataFim}
+                  onChange={(e) => setDataFim(e.target.value)}
+                  className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-teal-500"
+                />
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="bg-white rounded-xl border border-slate-200 p-3">
+            <p className="text-[11px] text-slate-500">Contratos</p>
+            <p className="text-lg font-bold text-slate-800">{contratosFiltrados.length}</p>
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 p-3">
+            <p className="text-[11px] text-slate-500">Valor Bruto</p>
+            <p className="text-lg font-bold text-slate-800">{formatarBRL(totais.bruto)}</p>
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 p-3">
+            <p className="text-[11px] text-slate-500">Total Descontos</p>
+            <p className="text-lg font-bold text-amber-600">{formatarBRL(totais.desconto)}</p>
+          </div>
+          <div className="bg-teal-50 rounded-xl border border-teal-200 p-3">
+            <p className="text-[11px] text-teal-800 font-semibold">Valor Pago</p>
+            <p className="text-lg font-bold text-teal-900">{formatarBRL(totais.pago)}</p>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-slate-100 text-slate-600 border-b border-slate-200">
+                <th className="py-2.5 px-3 font-semibold">Data</th>
+                <th className="py-2.5 px-3 font-semibold">Nome</th>
+                <th className="py-2.5 px-3 font-semibold text-right">Valor Bruto</th>
+                <th className="py-2.5 px-3 font-semibold text-right">Desconto</th>
+                <th className="py-2.5 px-3 font-semibold text-right">Valor Pago</th>
+                <th className="py-2.5 px-3 font-semibold">Pagamento</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {contratosFiltrados.length === 0 ? (
+                <tr>
+                  <td colSpan="6" className="py-8 text-center text-slate-400">
+                    Nenhum contrato assinado encontrado neste período.
+                  </td>
+                </tr>
+              ) : (
+                contratosFiltrados.map((item) => (
+                  <tr key={item.id} className="hover:bg-slate-50">
+                    <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
+                      {item.dataContrato.split("-").reverse().join("/")}
+                    </td>
+                    <td className="py-2.5 px-3 font-semibold text-slate-800">
+                      {item.nome}
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-slate-700 whitespace-nowrap">
+                      {formatarBRL(item.valorBruto)}
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-amber-600 whitespace-nowrap">
+                      {formatarBRL(item.desconto)}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-bold text-teal-800 whitespace-nowrap">
+                      {formatarBRL(item.valorPago)}
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-700 whitespace-nowrap">
+                      {item.formaPagamento}
+                      {item.parcelas > 1 ? ` (${item.parcelas}x)` : ""}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ==========================================
+// RELATÓRIO 2: PULSOS E TÉCNICAS
+// ==========================================
+function ModalRelatorioPulsos({ clientes, onClose }) {
+  const mesAtual = new Date().toISOString().slice(0, 7);
+  const [mesSelecionado, setMesSelecionado] = useState(mesAtual);
+  const [filtroTecnica, setFiltroTecnica] = useState("Todas");
+
+  const todasSessoes = useMemo(() => {
+    const lista = [];
+    clientes.forEach((c) => {
+      const realizadas = Array.isArray(c.sessoesRealizadas)
+        ? c.sessoesRealizadas
+        : [];
+      realizadas.forEach((s) => {
+        if (!s.data) return;
+        lista.push({
+          id: `${c.id}-${s.id}`,
+          data: s.data,
+          cliente: c.nome || "Cliente",
+          regiao: s.regiao || "-",
+          pulsos: Number(s.pulsos) || 0,
+          profissional: (s.profissional || "Não informado").trim(),
+          observacao: s.observacao || "",
+        });
+      });
+    });
+    return lista.sort((a, b) => b.data.localeCompare(a.data));
+  }, [clientes]);
+
+  const tecnicasUnicas = useMemo(() => {
+    const set = new Set(todasSessoes.map((s) => s.profissional));
+    return ["Todas", ...Array.from(set).sort()];
+  }, [todasSessoes]);
+
+  const sessoesFiltradas = useMemo(() => {
+    return todasSessoes.filter((s) => {
+      const bateMes = !mesSelecionado || s.data.startsWith(mesSelecionado);
+      const bateTecnica =
+        filtroTecnica === "Todas" || s.profissional === filtroTecnica;
+      return bateMes && bateTecnica;
+    });
+  }, [todasSessoes, mesSelecionado, filtroTecnica]);
+
+  const totalSessoes = sessoesFiltradas.length;
+  const totalPulsos = sessoesFiltradas.reduce((acc, s) => acc + s.pulsos, 0);
+
+  const resumoPorTecnica = useMemo(() => {
+    const mapa = {};
+    sessoesFiltradas.forEach((s) => {
+      if (!mapa[s.profissional]) {
+        mapa[s.profissional] = { tecnica: s.profissional, sessoes: 0, pulsos: 0 };
+      }
+      mapa[s.profissional].sessoes += 1;
+      mapa[s.profissional].pulsos += s.pulsos;
+    });
+    return Object.values(mapa).sort((a, b) => b.sessoes - a.sessoes);
+  }, [sessoesFiltradas]);
+
+  const exportarCSV = () => {
+    const cabecalho = [
+      "Data",
+      "Cliente",
+      "Area/Regiao",
+      "Pulsos Gastos",
+      "Tecnica",
+      "Observacao",
+    ];
+    const linhas = sessoesFiltradas.map((s) => [
+      s.data,
+      `"${s.cliente}"`,
+      `"${s.regiao}"`,
+      s.pulsos,
+      `"${s.profissional}"`,
+      `"${s.observacao}"`,
+    ]);
+    const csv =
+      "\uFEFF" + [cabecalho.join(";"), ...linhas.map((l) => l.join(";"))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `relatorio-pulsos-${mesSelecionado}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-3 overflow-y-auto">
+      <div className="bg-slate-50 w-full max-w-4xl rounded-2xl shadow-xl border border-slate-200 max-h-[92vh] overflow-y-auto p-4 sm:p-6 space-y-5">
+        <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+          <div>
+            <h2 className="text-lg font-bold text-teal-800">
+              Relatório Mensal de Pulsos & Técnicas
+            </h2>
+            <p className="text-xs text-slate-500">Befree • Mamanguape</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={exportarCSV}
+              className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+            >
+              Exportar Excel (CSV)
+            </button>
+            <button
+              onClick={() => window.print()}
+              className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
+              title="Imprimir / Salvar PDF"
+            >
+              <Printer className="w-4 h-4" />
+            </button>
+            <button
+              onClick={onClose}
+              className="p-2 rounded-lg hover:bg-slate-200 text-slate-600"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-end gap-3">
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+              Mês
+            </label>
+            <input
+              type="month"
+              value={mesSelecionado}
+              onChange={(e) => setMesSelecionado(e.target.value)}
+              className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-teal-500"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+              Técnica
+            </label>
+            <select
+              value={filtroTecnica}
+              onChange={(e) => setFiltroTecnica(e.target.value)}
+              className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-teal-500"
+            >
+              {tecnicasUnicas.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div className="bg-white rounded-xl border border-slate-200 p-3">
+            <p className="text-[11px] text-slate-500">Total de Sessões</p>
+            <p className="text-xl font-bold text-slate-800">{totalSessoes}</p>
+          </div>
+          <div className="bg-teal-50 rounded-xl border border-teal-200 p-3">
+            <p className="text-[11px] text-teal-800 font-semibold">
+              Total de Pulsos Gastos
+            </p>
+            <p className="text-xl font-bold text-teal-900">
+              {totalPulsos.toLocaleString("pt-BR")}
+            </p>
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 p-3 col-span-2 sm:col-span-1">
+            <p className="text-[11px] text-slate-500">Técnicas Ativas no Mês</p>
+            <p className="text-xl font-bold text-slate-800">
+              {resumoPorTecnica.length}
+            </p>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-100">
+            <h3 className="text-xs font-bold text-slate-700 uppercase">
+              Resumo por Técnica
+            </h3>
+          </div>
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 text-slate-600">
+                <th className="py-2 px-3 font-semibold">Técnica</th>
+                <th className="py-2 px-3 font-semibold text-right">Sessões Feitas</th>
+                <th className="py-2 px-3 font-semibold text-right">Pulsos Gastos</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {resumoPorTecnica.length === 0 ? (
+                <tr>
+                  <td colSpan="3" className="py-5 text-center text-slate-400">
+                    Nenhuma sessão registrada neste mês.
+                  </td>
+                </tr>
+              ) : (
+                resumoPorTecnica.map((r) => (
+                  <tr key={r.tecnica} className="hover:bg-slate-50">
+                    <td className="py-2 px-3 font-semibold text-slate-800">
+                      {r.tecnica}
+                    </td>
+                    <td className="py-2 px-3 text-right text-slate-700">{r.sessoes}</td>
+                    <td className="py-2 px-3 text-right font-bold text-teal-800">
+                      {r.pulsos.toLocaleString("pt-BR")}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+          <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-100">
+            <h3 className="text-xs font-bold text-slate-700 uppercase">
+              Detalhamento das Sessões
+            </h3>
+          </div>
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 text-slate-600">
+                <th className="py-2 px-3 font-semibold">Data</th>
+                <th className="py-2 px-3 font-semibold">Cliente</th>
+                <th className="py-2 px-3 font-semibold">Área</th>
+                <th className="py-2 px-3 font-semibold text-right">Pulsos</th>
+                <th className="py-2 px-3 font-semibold">Técnica</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {sessoesFiltradas.length === 0 ? (
+                <tr>
+                  <td colSpan="5" className="py-6 text-center text-slate-400">
+                    Nenhum registro encontrado para este filtro.
+                  </td>
+                </tr>
+              ) : (
+                sessoesFiltradas.map((s) => (
+                  <tr key={s.id} className="hover:bg-slate-50">
+                    <td className="py-2 px-3 text-slate-600 whitespace-nowrap">
+                      {s.data.split("-").reverse().join("/")}
+                    </td>
+                    <td className="py-2 px-3 font-semibold text-slate-800">
+                      {s.cliente}
+                    </td>
+                    <td className="py-2 px-3 text-slate-700">{s.regiao}</td>
+                    <td className="py-2 px-3 text-right font-bold text-teal-800 whitespace-nowrap">
+                      {s.pulsos.toLocaleString("pt-BR")}
+                    </td>
+                    <td className="py-2 px-3 text-slate-700 whitespace-nowrap">
+                      {s.profissional}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ==========================================
+// RELATÓRIO 3: CONTRATOS DE CLIENTES NOVOS (1ª COMPRA)
+// ==========================================
+function ModalRelatorioClientesNovos({ clientes, onClose }) {
+  const mesAtual = new Date().toISOString().slice(0, 7);
+  const [mesSelecionado, setMesSelecionado] = useState(mesAtual);
+  const soDigitos = (str) => (str || "").replace(/\D/g, "");
+
+  const primeiraCompraPorPessoa = useMemo(() => {
+    const mapa = {};
+    clientes.forEach((c) => {
+      const data = c.contrato?.dataContrato;
+      if (!c.contrato?.assinaturaContrato || !data) return;
+      const chaveCpf = soDigitos(c.cpf);
+      const chaveCel = soDigitos(c.celular);
+      [chaveCpf && `cpf:${chaveCpf}`, chaveCel && `cel:${chaveCel}`]
+        .filter(Boolean)
+        .forEach((chave) => {
+          if (!mapa[chave] || data < mapa[chave]) {
+            mapa[chave] = data;
+          }
+        });
+    });
+    return mapa;
+  }, [clientes]);
+
+  const novosClientes = useMemo(() => {
+    const inicioMes = `${mesSelecionado}-01`;
+    return clientes
+      .filter((c) => {
+        const ct = c.contrato || {};
+        if (!ct.assinaturaContrato || !ct.dataContrato) return false;
+        if (!ct.dataContrato.startsWith(mesSelecionado)) return false;
+        if (ct.clienteNovo === false) return false;
+
+        const chaveCpf = soDigitos(c.cpf);
+        const chaveCel = soDigitos(c.celular);
+        const dataMaisAntigaCpf = chaveCpf ? primeiraCompraPorPessoa[`cpf:${chaveCpf}`] : null;
+        const dataMaisAntigaCel = chaveCel ? primeiraCompraPorPessoa[`cel:${chaveCel}`] : null;
+        if (dataMaisAntigaCpf && dataMaisAntigaCpf < inicioMes) return false;
+        if (dataMaisAntigaCel && dataMaisAntigaCel < inicioMes) return false;
+
+        const sessoes = Array.isArray(c.sessoesRealizadas) ? c.sessoesRealizadas : [];
+        if (sessoes.some((s) => s.data && s.data < inicioMes)) return false;
+
+        return true;
+      })
+      .map((c) => {
+        const ct = c.contrato || {};
+        const numSessoes = Number(ct.numSessoes) || 0;
+        const valorUnitario = Number(ct.valorUnitario) || 0;
+        const desconto = Number(ct.desconto) || 0;
+        const valorBruto = numSessoes * valorUnitario;
+        const valorPago = Math.max(0, valorBruto - desconto);
+        return {
+          id: c.id,
+          nome: c.nome,
+          celular: c.celular || "-",
+          plano: ct.plano || "-",
+          dataContrato: ct.dataContrato,
+          valorBruto,
+          desconto,
+          valorPago,
+          formaPagamento: ct.formaPagamento || "-",
+          parcelas: Number(ct.parcelas) || 1,
+        };
+      })
+      .sort((a, b) => b.dataContrato.localeCompare(a.dataContrato));
+  }, [clientes, mesSelecionado, primeiraCompraPorPessoa]);
+
+  const totais = useMemo(
+    () =>
+      novosClientes.reduce(
+        (acc, i) => ({
+          bruto: acc.bruto + i.valorBruto,
+          desconto: acc.desconto + i.desconto,
+          pago: acc.pago + i.valorPago,
+        }),
+        { bruto: 0, desconto: 0, pago: 0 }
+      ),
+    [novosClientes]
+  );
+
+  const exportarCSV = () => {
+    const cabecalho = [
+      "Data",
+      "Nome",
+      "Celular",
+      "Plano",
+      "Valor Bruto",
+      "Desconto",
+      "Valor Pago",
+      "Forma de Pagamento",
+      "Parcelas",
+    ];
+    const linhas = novosClientes.map((i) => [
+      i.dataContrato,
+      `"${i.nome}"`,
+      `"${i.celular}"`,
+      `"${i.plano}"`,
+      i.valorBruto.toFixed(2).replace(".", ","),
+      i.desconto.toFixed(2).replace(".", ","),
+      i.valorPago.toFixed(2).replace(".", ","),
+      `"${i.formaPagamento}"`,
+      i.parcelas,
+    ]);
+    const csv =
+      "\uFEFF" + [cabecalho.join(";"), ...linhas.map((l) => l.join(";"))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `clientes-novos-${mesSelecionado}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-3 overflow-y-auto">
+      <div className="bg-slate-50 w-full max-w-4xl rounded-2xl shadow-xl border border-slate-200 max-h-[92vh] overflow-y-auto p-4 sm:p-6 space-y-5">
+        <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+          <div>
+            <h2 className="text-lg font-bold text-teal-800">
+              Contratos de Clientes Novos (1ª Compra)
+            </h2>
+            <p className="text-xs text-slate-500">
+              Befree • Mamanguape — Apenas clientes sem compras anteriores ao mês
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={exportarCSV}
+              className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+            >
+              Exportar Excel (CSV)
+            </button>
+            <button
+              onClick={() => window.print()}
+              className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
+              title="Imprimir / Salvar PDF"
+            >
+              <Printer className="w-4 h-4" />
+            </button>
+            <button
+              onClick={onClose}
+              className="p-2 rounded-lg hover:bg-slate-200 text-slate-600"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl border border-slate-200 p-3 flex items-end gap-3">
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+              Selecione o Mês
+            </label>
+            <input
+              type="month"
+              value={mesSelecionado}
+              onChange={(e) => setMesSelecionado(e.target.value)}
+              className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-teal-500"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="bg-white rounded-xl border border-slate-200 p-3">
+            <p className="text-[11px] text-slate-500">Clientes Novos</p>
+            <p className="text-lg font-bold text-slate-800">{novosClientes.length}</p>
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 p-3">
+            <p className="text-[11px] text-slate-500">Valor Bruto</p>
+            <p className="text-lg font-bold text-slate-800">{formatarBRL(totais.bruto)}</p>
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 p-3">
+            <p className="text-[11px] text-slate-500">Descontos</p>
+            <p className="text-lg font-bold text-amber-600">{formatarBRL(totais.desconto)}</p>
+          </div>
+          <div className="bg-teal-50 rounded-xl border border-teal-200 p-3">
+            <p className="text-[11px] text-teal-800 font-semibold">Total Pago</p>
+            <p className="text-lg font-bold text-teal-900">{formatarBRL(totais.pago)}</p>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-slate-100 text-slate-600 border-b border-slate-200">
+                <th className="py-2.5 px-3 font-semibold">Data</th>
+                <th className="py-2.5 px-3 font-semibold">Nome</th>
+                <th className="py-2.5 px-3 font-semibold">Plano</th>
+                <th className="py-2.5 px-3 font-semibold text-right">Bruto</th>
+                <th className="py-2.5 px-3 font-semibold text-right">Desconto</th>
+                <th className="py-2.5 px-3 font-semibold text-right">Valor Pago</th>
+                <th className="py-2.5 px-3 font-semibold">Pagamento</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {novosClientes.length === 0 ? (
+                <tr>
+                  <td colSpan="7" className="py-8 text-center text-slate-400">
+                    Nenhum contrato de cliente novo encontrado neste mês.
+                  </td>
+                </tr>
+              ) : (
+                novosClientes.map((item) => (
+                  <tr key={item.id} className="hover:bg-slate-50">
+                    <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
+                      {item.dataContrato.split("-").reverse().join("/")}
+                    </td>
+                    <td className="py-2.5 px-3 font-semibold text-slate-800">
+                      {item.nome}
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-600">{item.plano}</td>
+                    <td className="py-2.5 px-3 text-right text-slate-700 whitespace-nowrap">
+                      {formatarBRL(item.valorBruto)}
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-amber-600 whitespace-nowrap">
+                      {formatarBRL(item.desconto)}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-bold text-teal-800 whitespace-nowrap">
+                      {formatarBRL(item.valorPago)}
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-700 whitespace-nowrap">
+                      {item.formaPagamento}
+                      {item.parcelas > 1 ? ` (${item.parcelas}x)` : ""}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ==========================================
 // APLICAÇÃO PRINCIPAL
 // ==========================================
 export default function App() {
@@ -1406,6 +2395,9 @@ export default function App() {
   // Modais e abas
   const [modalAberto, setModalAberto] = useState(false);
   const [modalLinkAberto, setModalLinkAberto] = useState(false);
+  const [modalRelatorioAberto, setModalRelatorioAberto] = useState(false);
+  const [modalPulsosAberto, setModalPulsosAberto] = useState(false);
+  const [modalNovosAberto, setModalNovosAberto] = useState(false);
   const [abaModal, setAbaModal] = useState("anamnese");
   const [editandoId, setEditandoId] = useState(null);
   const [formDados, setFormDados] = useState(criarFormularioVazio());
@@ -1453,6 +2445,9 @@ export default function App() {
       ...criarFormularioVazio(),
       ...cliente,
       contrato: { ...criarContratoVazio(), ...(cliente.contrato || {}) },
+      sessoesRealizadas: Array.isArray(cliente.sessoesRealizadas)
+        ? cliente.sessoesRealizadas
+        : [],
     });
     setAbaModal(abaInicial);
     setModalAberto(true);
@@ -1671,12 +2666,30 @@ export default function App() {
               CRM, Anamnese & Contrato • Conectado como {user.email}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => setModalRelatorioAberto(true)}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50"
+            >
+              <FileText className="w-4 h-4" /> Relatório
+            </button>
+            <button
+              onClick={() => setModalPulsosAberto(true)}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50"
+            >
+              <FileText className="w-4 h-4" /> Pulsos
+            </button>
+            <button
+              onClick={() => setModalNovosAberto(true)}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-teal-300 bg-teal-50 text-teal-800 text-xs font-semibold hover:bg-teal-100"
+            >
+              <FileText className="w-4 h-4" /> Novos Clientes
+            </button>
             <button
               onClick={() => setModalLinkAberto(true)}
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-teal-200 bg-teal-50 text-teal-800 text-xs font-semibold hover:bg-teal-100"
             >
-              <Link2 className="w-4 h-4" /> Link Público (Cliente)
+              <Link2 className="w-4 h-4" /> Link Público
             </button>
             <button
               onClick={abrirNovoCliente}
@@ -1763,6 +2776,11 @@ export default function App() {
                 `Olá ${c.nome}, tudo bem? Aqui é da Befree Mamanguape!`
               );
               const contratoAssinado = Boolean(c.contrato?.assinaturaContrato);
+              const numSessoes = Number(c.contrato?.numSessoes) || 0;
+              const feitas = Array.isArray(c.sessoesRealizadas)
+                ? c.sessoesRealizadas.length
+                : 0;
+
               return (
                 <div
                   key={c.id}
@@ -1788,7 +2806,7 @@ export default function App() {
                   )}
 
                   <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-100">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="flex items-center gap-1">
                         <FileText className="w-3.5 h-3.5" />{" "}
                         {c.anamneseStatus || "Pendente"}
@@ -1796,6 +2814,11 @@ export default function App() {
                       {contratoAssinado && (
                         <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">
                           Contrato ✓
+                        </span>
+                      )}
+                      {numSessoes > 0 && (
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">
+                          {feitas}/{numSessoes} sessões
                         </span>
                       )}
                     </div>
@@ -1811,6 +2834,13 @@ export default function App() {
                           <MessageCircle className="w-4 h-4" />
                         </a>
                       )}
+                      <button
+                        onClick={() => abrirEdicao(c, "sessoes")}
+                        className="px-2 py-1 rounded-lg bg-slate-100 text-slate-800 hover:bg-slate-200 font-semibold text-[11px]"
+                        title="Controle de Sessões"
+                      >
+                        Sessões
+                      </button>
                       <button
                         onClick={() => abrirEdicao(c, "contrato")}
                         className="px-2 py-1 rounded-lg bg-teal-50 text-teal-800 hover:bg-teal-100 font-semibold text-[11px]"
@@ -1841,13 +2871,13 @@ export default function App() {
         )}
       </main>
 
-      {/* MODAL: CRIAR / EDITAR CLIENTE + ANAMNESE + CONTRATO */}
+      {/* MODAL: CRIAR / EDITAR CLIENTE + ANAMNESE + CONTRATO + SESSÕES */}
       {modalAberto && (
         <div className="fixed inset-0 bg-slate-900/50 z-40 flex items-center justify-center p-3 overflow-y-auto">
           <div className="bg-slate-50 w-full max-w-3xl rounded-2xl shadow-xl border border-slate-200 max-h-[92vh] overflow-y-auto p-4 sm:p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-800">
-                {editandoId ? "Cliente, Anamnese & Contrato" : "Novo Cliente"}
+                {editandoId ? "Cliente, Anamnese, Contrato & Sessões" : "Novo Cliente"}
               </h2>
               <div className="flex items-center gap-2">
                 <button
@@ -1912,8 +2942,8 @@ export default function App() {
               </div>
             </div>
 
-            {/* Abas do Modal: Anamnese vs Contrato */}
-            <div className="flex gap-2 border-b border-slate-200 pb-2">
+            {/* Abas do Modal */}
+            <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
               <button
                 type="button"
                 onClick={() => setAbaModal("anamnese")}
@@ -1936,6 +2966,18 @@ export default function App() {
               >
                 Contrato & Pacote
               </button>
+              <button
+                type="button"
+                onClick={() => setAbaModal("sessoes")}
+                className={`px-4 py-2 rounded-lg text-xs font-bold transition ${
+                  abaModal === "sessoes"
+                    ? "bg-teal-600 text-white shadow-sm"
+                    : "bg-slate-200/70 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                Sessões ({(formDados.sessoesRealizadas || []).length}/
+                {formDados.contrato?.numSessoes || 0})
+              </button>
             </div>
 
             {abaModal === "anamnese" ? (
@@ -1946,8 +2988,15 @@ export default function App() {
                 salvando={salvando}
                 onCancel={() => setModalAberto(false)}
               />
-            ) : (
+            ) : abaModal === "contrato" ? (
               <AbaContrato
+                dados={formDados}
+                setDados={setFormDados}
+                onSave={salvarCliente}
+                salvando={salvando}
+              />
+            ) : (
+              <AbaSessoes
                 dados={formDados}
                 setDados={setFormDados}
                 onSave={salvarCliente}
@@ -1956,6 +3005,30 @@ export default function App() {
             )}
           </div>
         </div>
+      )}
+
+      {/* MODAL: RELATÓRIO DE CONTRATOS */}
+      {modalRelatorioAberto && (
+        <ModalRelatorioContratos
+          clientes={clientes}
+          onClose={() => setModalRelatorioAberto(false)}
+        />
+      )}
+
+      {/* MODAL: RELATÓRIO DE PULSOS E TÉCNICAS */}
+      {modalPulsosAberto && (
+        <ModalRelatorioPulsos
+          clientes={clientes}
+          onClose={() => setModalPulsosAberto(false)}
+        />
+      )}
+
+      {/* MODAL: RELATÓRIO DE CLIENTES NOVOS */}
+      {modalNovosAberto && (
+        <ModalRelatorioClientesNovos
+          clientes={clientes}
+          onClose={() => setModalNovosAberto(false)}
+        />
       )}
 
       {/* MODAL: LINK PÚBLICO */}
