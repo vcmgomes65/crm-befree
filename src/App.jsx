@@ -1,16 +1,3 @@
-Tem razão — essa sub-aba ainda não estava incluída no App.jsx anterior. Já adicionei o Relatório de Vendas Mensal dentro da aba Relatórios (como Vendas Mensais), com um campo editável em cada linha para você digitar e gravar o número da Nota Fiscal (NF) diretamente no Firebase.
-O que foi adicionado em Relatórios → Vendas Mensais
- * Filtro por Mês: mostra todas as vendas (contratos com dataContrato no mês selecionado, mesmo antes da assinatura, ou com valor maior que zero).
- * Resumo do Mês: cartões com Total de Vendas, Faturamento (Total), NF Emitidas e NF Pendentes.
- * Coluna Nº Nota Fiscal editável: em cada linha há um campo de texto e um botão Salvar que grava contrato.numeroNF diretamente no documento do cliente no Firebase.
- * Exportar Excel (CSV): inclui a coluna Nota Fiscal no ficheiro exportado.
-Como aplicar de uma só vez no GitHub
- * Clique no ícone de copiar no canto superior direito do bloco de código abaixo.
- * Abra [https://github.com/vcmgomes65/crm-befree/blob/main/src/App.jsx](https://github.com/vcmgomes65/crm-befree/blob/main/src/App.jsx) no Chrome.
- * Clique no ícone de lápis (Edit this file).
- * Pressione Command + A → Delete → Command + V.
- * Clique no botão verde Commit changes... e confirme.
- * Aguarde cerca de 1 minuto e recarregue [https://crm-befree.vercel.app](https://crm-befree.vercel.app) com Command + Shift + R.
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { initializeApp } from "firebase/app";
 import {
@@ -3902,4 +3889,3 @@ export default function App() {
     </div>
   );
 }
-
