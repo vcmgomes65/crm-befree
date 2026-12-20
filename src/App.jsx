@@ -331,6 +331,121 @@ function SignaturePad({ value, onChange }) {
 }
 
 // ==========================================
+// BOTÃO: IMPORTAR CSV DE CLIENTES EM MASSA
+// ==========================================
+function BotaoImportarCSV({ clientesExistentes }) {
+  const [importando, setImportando] = useState(false);
+  const [progresso, setProgresso] = useState("");
+  const inputRef = useRef(null);
+
+  const soDigitos = (str) => (str || "").replace(/\D/g, "");
+
+  const processarCSV = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setImportando(true);
+    setProgresso("Lendo ficheiro...");
+
+    try {
+      const texto = await file.text();
+      const linhas = texto.split(/\r?\n/).filter((l) => l.trim().length > 0);
+      if (linhas.length < 2) {
+        alert("Ficheiro CSV vazio ou sem dados.");
+        return;
+      }
+
+      const sep = linhas[0].includes(";") ? ";" : ",";
+      const existentesCpf = new Set(
+        clientesExistentes.map((c) => soDigitos(c.cpf)).filter(Boolean)
+      );
+      const existentesCel = new Set(
+        clientesExistentes.map((c) => soDigitos(c.celular)).filter(Boolean)
+      );
+
+      let adicionados = 0;
+      let ignorados = 0;
+
+      for (let i = 1; i < linhas.length; i++) {
+        const cols = linhas[i]
+          .split(new RegExp(`${sep}(?=(?:[^"]*"[^"]*")*[^"]*$)`, "g"))
+          .map((v) => v.replace(/^"|"$/g, "").trim());
+
+        const [nome, cpf, email, celular, cidade, status] = cols;
+        if (!nome) continue;
+
+        const cpfDig = soDigitos(cpf);
+        const celDig = soDigitos(celular);
+
+        if (
+          (cpfDig && existentesCpf.has(cpfDig)) ||
+          (celDig && existentesCel.has(celDig))
+        ) {
+          ignorados++;
+          continue;
+        }
+
+        await addDoc(collection(db, "clientes"), {
+          ...criarFormularioVazio(),
+          nome: nome || "",
+          cpf: cpf || "",
+          email: email || "",
+          celular: celular || "",
+          cidade: cidade || "Mamanguape",
+          crmStatus: "Novo Lead",
+          anamneseStatus: "Pendente",
+          observacoes:
+            status && status !== "Completo"
+              ? `Importado CSV (${status})`
+              : "Importado CSV",
+          criadoEm: serverTimestamp(),
+          atualizadoEm: serverTimestamp(),
+        });
+
+        if (cpfDig) existentesCpf.add(cpfDig);
+        if (celDig) existentesCel.add(celDig);
+        adicionados++;
+
+        if (adicionados % 10 === 0 || i === linhas.length - 1) {
+          setProgresso(`Importando: ${i}/${linhas.length - 1} (${adicionados} novos)`);
+        }
+      }
+
+      alert(
+        `Importação concluída!\n• ${adicionados} clientes adicionados\n• ${ignorados} já existiam (ignorados)`
+      );
+    } catch (err) {
+      alert("Erro ao importar CSV: " + err.message);
+    } finally {
+      setImportando(false);
+      setProgresso("");
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  };
+
+  return (
+    <>
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".csv"
+        className="hidden"
+        onChange={processarCSV}
+      />
+      <button
+        type="button"
+        disabled={importando}
+        onClick={() => inputRef.current?.click()}
+        className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 disabled:opacity-60"
+      >
+        <Plus className="w-4 h-4" />
+        {importando ? progresso || "Importando..." : "Importar CSV"}
+      </button>
+    </>
+  );
+}
+
+// ==========================================
 // ABA: FICHA COMPLETA DO CLIENTE (RESUMO)
 // ==========================================
 function AbaFichaCompleta({ dados, todosClientes = [], onAbrirAba }) {
@@ -1040,7 +1155,7 @@ function AbaSessoes({ dados, todosClientes = [] }) {
 }
 
 // ==========================================
-// VIEW: REGISTRAR SESSÕES FEITAS (NOVA ABA)
+// VIEW: REGISTRAR SESSÕES FEITAS
 // ==========================================
 function ViewRegistrarSessoes({ clientes, atendentes }) {
   const [clienteId, setClienteId] = useState("");
@@ -2433,7 +2548,8 @@ export default function App() {
               <h1 className="text-lg font-bold text-teal-800 leading-tight">Befree • Mamanguape</h1>
               <p className="text-[11px] text-slate-500">Conectado como {user.email}</p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <BotaoImportarCSV clientesExistentes={clientes} />
               <button onClick={() => setModalLinkAberto(true)} className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-teal-200 bg-teal-50 text-teal-800 text-xs font-semibold hover:bg-teal-100">
                 <Link2 className="w-4 h-4" /> Link Público
               </button>
