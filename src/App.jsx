@@ -1,3 +1,15 @@
+Aqui está o src/App.jsx completo e pronto a colar, já com:
+ * Helpers obterPacotesCliente e obterPacoteAtivo no topo.
+ * Contrato expandido com as 16 cláusulas completas (sem pontos de interrogação indevidos), assinatura fixa da empresa e botões de PDF/WhatsApp/e-mail.
+ * Nova Venda (Limpar Campos) na aba Contrato e Venda e seletor de pacote ativo (com opção + Novo Pacote) sem perder NF, validade ou assinaturas.
+ * Planos Ativos na aba Relatórios com filtro por nome (ignorando acentos/maiúsculas), ordenação alfabética (localeCompare("pt-BR")) e suporte a múltiplos pacotes (pacotesCliente).
+ * Vendas Mensais (NF) também ordenadas por nome.
+ * Sem a aba Registrar Sessões, mantendo a agenda de 4 colunas por sala e a aba Admin com Auditar Duplicados, Agrupar Pacotes e Apagar Duplicados s/ Sessões.
+Como aplicar no GitHub
+ * Abra [https://github.com/vcmgomes65/crm-befree/edit/main/src/App.jsx](https://github.com/vcmgomes65/crm-befree/edit/main/src/App.jsx).
+ * Selecione tudo (Command + A), apague (Backspace) e cole o código completo abaixo (Command + V).
+ * Clique em Commit changes... e confirme na branch main.
+ * Aguarde o deploy do crm-befree ficar Ready na Vercel e recarregue [https://crm-befree.vercel.app](https://crm-befree.vercel.app) com Command + Shift + R.
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { initializeApp } from "firebase/app";
 import {
@@ -1785,30 +1797,175 @@ function ViewCaixa({ movimentacoes }) {
 function ViewRelatorios({ clientes }) {
   const [subAba, setSubAba] = useState("vendas");
   const [mes, setMes] = useState(new Date().toISOString().slice(0, 7));
+  const [buscaAtivos, setBuscaAtivos] = useState("");
   const [notas, setNotas] = useState({});
-  const vendasDoMes = useMemo(() => clientes.filter((c) => { const ct = c.contrato || {}; const v = Math.max(0, (Number(ct.numSessoes) || 0) * (Number(ct.valorUnitario) || 0) - (Number(ct.desconto) || 0)); return (v > 0 || Boolean(ct.assinaturaContrato)) && (ct.dataContrato || "").startsWith(mes); }).map((c) => ({ id: c.id, nome: c.nome, plano: c.contrato?.plano || "Pacote", data: c.contrato?.dataContrato, valorPago: Math.max(0, (Number(c.contrato?.numSessoes) || 0) * (Number(c.contrato?.valorUnitario) || 0) - (Number(c.contrato?.desconto) || 0)), numeroNF: c.contrato?.numeroNF || "" })), [clientes, mes]);
-  const planosAtivos = useMemo(() => clientes.map((c) => { const compradas = Number(c.contrato?.numSessoes) || 0; const realizadas = (c.sessoesRealizadas || []).length; return { id: c.id, nome: c.nome, plano: c.contrato?.plano || "Pacote", compradas, realizadas, restantes: Math.max(0, compradas - realizadas), validadeAte: c.contrato?.validadeAte || "" }; }).filter((p) => p.compradas > 0 && p.restantes > 0 && !isPlanoExpirado(p.validadeAte)), [clientes]);
+
+  const normalizarTexto = (txt = "") =>
+    txt.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+  const vendasDoMes = useMemo(
+    () =>
+      clientes
+        .filter((c) => {
+          const ct = c.contrato || {};
+          const v = Math.max(
+            0,
+            (Number(ct.numSessoes) || 0) * (Number(ct.valorUnitario) || 0) -
+              (Number(ct.desconto) || 0)
+          );
+          return (v > 0 || Boolean(ct.assinaturaContrato)) && (ct.dataContrato || "").startsWith(mes);
+        })
+        .map((c) => ({
+          id: c.id,
+          nome: c.nome || "",
+          plano: c.contrato?.plano || "Pacote",
+          data: c.contrato?.dataContrato,
+          valorPago: Math.max(
+            0,
+            (Number(c.contrato?.numSessoes) || 0) * (Number(c.contrato?.valorUnitario) || 0) -
+              (Number(c.contrato?.desconto) || 0)
+          ),
+          numeroNF: c.contrato?.numeroNF || "",
+        }))
+        .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
+    [clientes, mes]
+  );
+
+  const planosAtivos = useMemo(() => {
+    const termo = normalizarTexto(buscaAtivos);
+    const itens = [];
+    for (const c of clientes) {
+      const listaPacotes = obterPacotesCliente(c);
+      for (const pct of listaPacotes) {
+        const ct = pct.contrato || {};
+        const compradas = Number(ct.numSessoes) || 0;
+        const realizadas = Array.isArray(pct.sessoesRealizadas) ? pct.sessoesRealizadas.length : 0;
+        const restantes = Math.max(0, compradas - realizadas);
+        const validadeAte = ct.validadeAte || "";
+        if (compradas > 0 && restantes > 0 && !isPlanoExpirado(validadeAte)) {
+          const nome = c.nome || "";
+          if (!termo || normalizarTexto(nome).includes(termo)) {
+            itens.push({
+              chave: `${c.id}-${pct.id}`,
+              id: c.id,
+              nome,
+              plano: pct.nome || ct.plano || "Pacote",
+              compradas,
+              realizadas,
+              restantes,
+              validadeAte,
+            });
+          }
+        }
+      }
+    }
+    return itens.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  }, [clientes, buscaAtivos]);
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2">
-        <button onClick={() => setSubAba("vendas")} className={`px-4 py-2 rounded-xl text-xs font-bold ${subAba === "vendas" ? "bg-teal-600 text-white" : "bg-white border"}`}>Vendas Mensais (NF)</button>
-        <button onClick={() => setSubAba("ativos")} className={`px-4 py-2 rounded-xl text-xs font-bold ${subAba === "ativos" ? "bg-teal-600 text-white" : "bg-white border"}`}>Planos Ativos ({planosAtivos.length})</button>
-        <input type="month" value={mes} onChange={(e) => setMes(e.target.value)} className="border rounded-xl px-3 py-1.5 text-xs bg-white" />
+        <button
+          onClick={() => setSubAba("vendas")}
+          className={`px-4 py-2 rounded-xl text-xs font-bold ${
+            subAba === "vendas" ? "bg-teal-600 text-white" : "bg-white border"
+          }`}
+        >
+          Vendas Mensais (NF)
+        </button>
+        <button
+          onClick={() => setSubAba("ativos")}
+          className={`px-4 py-2 rounded-xl text-xs font-bold ${
+            subAba === "ativos" ? "bg-teal-600 text-white" : "bg-white border"
+          }`}
+        >
+          Planos Ativos ({planosAtivos.length})
+        </button>
+        <input
+          type="month"
+          value={mes}
+          onChange={(e) => setMes(e.target.value)}
+          className="border rounded-xl px-3 py-1.5 text-xs bg-white"
+        />
       </div>
+
       {subAba === "vendas" ? (
         <div className="bg-white rounded-xl border overflow-x-auto">
           <table className="w-full text-xs text-left">
-            <thead><tr className="bg-slate-100 border-b"><th className="p-2.5">Data</th><th className="p-2.5">Cliente</th><th className="p-2.5">Plano</th><th className="p-2.5">Valor</th><th className="p-2.5">Nota Fiscal</th></tr></thead>
-            <tbody>{vendasDoMes.map((v) => <tr key={v.id} className="border-b"><td className="p-2.5">{formatarDataBR(v.data)}</td><td className="p-2.5 font-semibold">{v.nome}</td><td className="p-2.5">{v.plano}</td><td className="p-2.5 font-bold text-teal-800">{formatarBRL(v.valorPago)}</td><td className="p-2.5 flex gap-1.5"><input value={notas[v.id] !== undefined ? notas[v.id] : v.numeroNF} onChange={(e) => setNotas((p) => ({ ...p, [v.id]: e.target.value }))} className="border rounded px-2 py-1 w-28" placeholder="Nº NF" /><button onClick={() => updateDoc(doc(db, "clientes", v.id), { "contrato.numeroNF": (notas[v.id] ?? v.numeroNF).trim() })} className="px-2.5 py-1 rounded bg-teal-600 text-white font-semibold">Salvar</button></td></tr>)}</tbody>
+            <thead>
+              <tr className="bg-slate-100 border-b">
+                <th className="p-2.5">Data</th>
+                <th className="p-2.5">Cliente</th>
+                <th className="p-2.5">Plano</th>
+                <th className="p-2.5">Valor</th>
+                <th className="p-2.5">Nota Fiscal</th>
+              </tr>
+            </thead>
+            <tbody>
+              {vendasDoMes.map((v) => (
+                <tr key={v.id} className="border-b">
+                  <td className="p-2.5">{formatarDataBR(v.data)}</td>
+                  <td className="p-2.5 font-semibold">{v.nome}</td>
+                  <td className="p-2.5">{v.plano}</td>
+                  <td className="p-2.5 font-bold text-teal-800">{formatarBRL(v.valorPago)}</td>
+                  <td className="p-2.5 flex gap-1.5">
+                    <input
+                      value={notas[v.id] !== undefined ? notas[v.id] : v.numeroNF}
+                      onChange={(e) => setNotas((p) => ({ ...p, [v.id]: e.target.value }))}
+                      className="border rounded px-2 py-1 w-28"
+                      placeholder="Nº NF"
+                    />
+                    <button
+                      onClick={() =>
+                        updateDoc(doc(db, "clientes", v.id), {
+                          "contrato.numeroNF": (notas[v.id] ?? v.numeroNF).trim(),
+                        })
+                      }
+                      className="px-2.5 py-1 rounded bg-teal-600 text-white font-semibold"
+                    >
+                      Salvar
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
           </table>
         </div>
       ) : (
-        <div className="bg-white rounded-xl border overflow-x-auto">
-          <table className="w-full text-xs text-left">
-            <thead><tr className="bg-slate-100 border-b"><th className="p-2.5">Cliente</th><th className="p-2.5">Plano</th><th className="p-2.5">Sessões</th><th className="p-2.5">Validade</th></tr></thead>
-            <tbody>{planosAtivos.map((p) => <tr key={p.id} className="border-b"><td className="p-2.5 font-semibold">{p.nome}</td><td className="p-2.5">{p.plano}</td><td className="p-2.5">{p.realizadas}/{p.compradas} ({p.restantes} rest.)</td><td className="p-2.5">{formatarDataBR(p.validadeAte)}</td></tr>)}</tbody>
-          </table>
+        <div className="space-y-3">
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              value={buscaAtivos}
+              onChange={(e) => setBuscaAtivos(e.target.value)}
+              placeholder="Filtrar planos ativos por nome..."
+              className="w-full bg-white border rounded-xl pl-9 pr-3 py-2 text-xs"
+            />
+          </div>
+          <div className="bg-white rounded-xl border overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead>
+                <tr className="bg-slate-100 border-b">
+                  <th className="p-2.5">Cliente</th>
+                  <th className="p-2.5">Plano</th>
+                  <th className="p-2.5">Sessões</th>
+                  <th className="p-2.5">Validade</th>
+                </tr>
+              </thead>
+              <tbody>
+                {planosAtivos.map((p) => (
+                  <tr key={p.chave} className="border-b">
+                    <td className="p-2.5 font-semibold">{p.nome}</td>
+                    <td className="p-2.5">{p.plano}</td>
+                    <td className="p-2.5">
+                      {p.realizadas}/{p.compradas} ({p.restantes} rest.)
+                    </td>
+                    <td className="p-2.5">{formatarDataBR(p.validadeAte)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>
@@ -1844,7 +2001,7 @@ export default function App() {
     if (!user || modoCliente || modoContratoId) return;
     const unsubC = onSnapshot(query(collection(db, "clientes"), orderBy("criadoEm", "desc")), (s) => setClientes(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     const unsubP = onSnapshot(query(collection(db, "pacotes"), orderBy("criadoEm", "desc")), (s) => setPacotes(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
-    const unsubA = onSnapshot(query(collection(db, "atendentes"), orderBy("criadoEm", "desc")), (s) => setAtendentes(s.docs.map((d) => ({ id: d.id, ...d.data() }))) );
+    const unsubA = onSnapshot(query(collection(db, "atendentes"), orderBy("criadoEm", "desc")), (s) => setAtendentes(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     const unsubX = onSnapshot(query(collection(db, "caixa"), orderBy("criadoEm", "desc")), (s) => setMovimentacoesCaixa(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     const unsubM = onSnapshot(query(collection(db, "maquinas"), orderBy("mes", "desc")), (s) => setRegistrosMaquinas(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     return () => { unsubC(); unsubP(); unsubA(); unsubX(); unsubM(); };
@@ -2009,3 +2166,4 @@ export default function App() {
     </div>
   );
 }
+
