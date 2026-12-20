@@ -160,6 +160,16 @@ const FORMAS_PAGAMENTO = [
   "Recorrente",
 ];
 
+const SALAS_AGENDA = ["SALA 01", "SALA 02"];
+
+const HORARIOS_GRADE = [
+  "07:00", "07:30", "08:00", "08:30", "09:00", "09:30",
+  "10:00", "10:30", "11:00", "11:30", "12:00", "12:30",
+  "13:00", "13:30", "14:00", "14:30", "15:00", "15:30",
+  "16:00", "16:30", "17:00", "17:30", "18:00", "18:30",
+  "19:00", "19:30", "20:00",
+];
+
 const criarContratoVazio = () => ({
   plano: "",
   validadeAte: "",
@@ -1389,22 +1399,24 @@ function ViewRegistrarSessoes({ clientes, atendentes }) {
 }
 
 // ==========================================
-// VIEW: AGENDA DE SESSÕES (DIA E MÊS)
+// VIEW: AGENDA (DUAS AGENDAS: SALA 01 E SALA 02)
 // ==========================================
 function ViewAgenda({ clientes, atendentes }) {
   const hoje = new Date().toISOString().split("T")[0];
   const mesAtual = hoje.slice(0, 7);
-  const [modoVisao, setModoVisao] = useState("mes");
+  const [modoVisao, setModoVisao] = useState("dia"); // "dia" | "mes"
   const [dataFiltro, setDataFiltro] = useState(hoje);
   const [mesFiltro, setMesFiltro] = useState(mesAtual);
   const [agendamentos, setAgendamentos] = useState([]);
   const [salvando, setSalvando] = useState(false);
 
+  const [sala, setSala] = useState("SALA 01");
   const [clienteId, setClienteId] = useState("");
   const [clienteNome, setClienteNome] = useState("");
   const [celular, setCelular] = useState("");
   const [data, setData] = useState(hoje);
-  const [hora, setHora] = useState("09:00");
+  const [hora, setHora] = useState("08:00");
+  const [horaFim, setHoraFim] = useState("08:30");
   const [regiao, setRegiao] = useState("");
   const [tecnica, setTecnica] = useState(atendentes[0]?.nome || "Sara (Gerente)");
   const [obs, setObs] = useState("");
@@ -1433,11 +1445,13 @@ function ViewAgenda({ clientes, atendentes }) {
     setSalvando(true);
     try {
       await addDoc(collection(db, "agendamentos"), {
+        sala: sala || "SALA 01",
         clienteId: clienteId || null,
         clienteNome: clienteNome.trim(),
         celular: celular.trim(),
         data,
         hora,
+        horaFim: horaFim || "",
         regiao: regiao.trim() || "Não informada",
         tecnica: tecnica.trim() || "Não informada",
         observacao: obs.trim(),
@@ -1456,6 +1470,15 @@ function ViewAgenda({ clientes, atendentes }) {
     } finally {
       setSalvando(false);
     }
+  };
+
+  const mudarDia = (delta) => {
+    const [a, m, d] = dataFiltro.split("-").map(Number);
+    const dt = new Date(a, m - 1, d + delta);
+    const iso = dt.toISOString().split("T")[0];
+    setDataFiltro(iso);
+    setData(iso);
+    setMesFiltro(iso.slice(0, 7));
   };
 
   const diasDoMes = useMemo(() => {
@@ -1490,14 +1513,42 @@ function ViewAgenda({ clientes, atendentes }) {
     [agendamentos, dataFiltro]
   );
 
+  const dataFormatadaExtenso = useMemo(() => {
+    const [a, m, d] = dataFiltro.split("-").map(Number);
+    const dt = new Date(a, m - 1, d);
+    return dt.toLocaleDateString("pt-BR", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+  }, [dataFiltro]);
+
   return (
     <div className="space-y-5">
+      {/* Formulário de Novo Agendamento */}
       <form
         onSubmit={criarAgendamento}
         className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3 shadow-sm"
       >
         <h2 className="text-base font-bold text-teal-800">Novo Agendamento</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+              Agenda / Sala *
+            </label>
+            <select
+              value={sala}
+              onChange={(e) => setSala(e.target.value)}
+              className="w-full border border-teal-300 bg-teal-50/50 rounded-lg px-3 py-2 text-xs font-bold text-teal-900 outline-none"
+            >
+              {SALAS_AGENDA.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
           <div className="sm:col-span-2">
             <label className="block text-[11px] font-semibold text-slate-500 mb-1">
               Selecionar Cliente Cadastrado
@@ -1517,7 +1568,7 @@ function ViewAgenda({ clientes, atendentes }) {
           </div>
           <div>
             <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-              Atendente / Técnica
+              Técnica
             </label>
             {atendentes.length > 0 ? (
               <select
@@ -1540,6 +1591,7 @@ function ViewAgenda({ clientes, atendentes }) {
               />
             )}
           </div>
+
           <div>
             <label className="block text-[11px] font-semibold text-slate-500 mb-1">
               Nome do Cliente *
@@ -1563,22 +1615,22 @@ function ViewAgenda({ clientes, atendentes }) {
               className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs outline-none"
             />
           </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+              Data *
+            </label>
+            <input
+              type="date"
+              required
+              value={data}
+              onChange={(e) => setData(e.target.value)}
+              className="w-full border border-slate-300 rounded-lg px-2 py-2 text-xs outline-none"
+            />
+          </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                Data *
-              </label>
-              <input
-                type="date"
-                required
-                value={data}
-                onChange={(e) => setData(e.target.value)}
-                className="w-full border border-slate-300 rounded-lg px-2 py-2 text-xs outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                Hora *
+                Início *
               </label>
               <input
                 type="time"
@@ -1588,24 +1640,38 @@ function ViewAgenda({ clientes, atendentes }) {
                 className="w-full border border-slate-300 rounded-lg px-2 py-2 text-xs outline-none"
               />
             </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                Fim
+              </label>
+              <input
+                type="time"
+                value={horaFim}
+                onChange={(e) => setHoraFim(e.target.value)}
+                className="w-full border border-slate-300 rounded-lg px-2 py-2 text-xs outline-none"
+              />
+            </div>
           </div>
+
           <div className="sm:col-span-2">
             <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-              Área / Região
+              Áreas / Regiões
             </label>
             <input
               type="text"
+              placeholder="Ex.: Axilas, Virilha, Perianal"
               value={regiao}
               onChange={(e) => setRegiao(e.target.value)}
               className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs outline-none"
             />
           </div>
-          <div>
+          <div className="sm:col-span-2">
             <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-              Observação
+              Observações
             </label>
             <input
               type="text"
+              placeholder="Ex.: Procedimento depilação - Coxas 2 áreas"
               value={obs}
               onChange={(e) => setObs(e.target.value)}
               className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs outline-none"
@@ -1619,13 +1685,25 @@ function ViewAgenda({ clientes, atendentes }) {
             className="flex items-center gap-1.5 px-5 py-2 rounded-xl bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 disabled:opacity-50"
           >
             <Plus className="w-4 h-4" />
-            {salvando ? "Agendando..." : "Salvar Agendamento"}
+            {salvando ? "Agendando..." : `Salvar na ${sala}`}
           </button>
         </div>
       </form>
 
+      {/* Barra de Navegação Dia / Mês */}
       <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-1 bg-slate-100 p-1 rounded-lg">
+          <button
+            type="button"
+            onClick={() => setModoVisao("dia")}
+            className={`px-3 py-1.5 rounded-md text-xs font-semibold ${
+              modoVisao === "dia"
+                ? "bg-white text-teal-800 shadow-sm"
+                : "text-slate-600"
+            }`}
+          >
+            Agenda Diária (2 Salas)
+          </button>
           <button
             type="button"
             onClick={() => setModoVisao("mes")}
@@ -1636,17 +1714,6 @@ function ViewAgenda({ clientes, atendentes }) {
             }`}
           >
             Ver por Mês
-          </button>
-          <button
-            type="button"
-            onClick={() => setModoVisao("dia")}
-            className={`px-3 py-1.5 rounded-md text-xs font-semibold ${
-              modoVisao === "dia"
-                ? "bg-white text-teal-800 shadow-sm"
-                : "text-slate-600"
-            }`}
-          >
-            Ver por Dia
           </button>
         </div>
 
@@ -1659,12 +1726,26 @@ function ViewAgenda({ clientes, atendentes }) {
           />
         ) : (
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => mudarDia(-1)}
+              className="p-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
             <input
               type="date"
               value={dataFiltro}
               onChange={(e) => setDataFiltro(e.target.value)}
               className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs outline-none"
             />
+            <button
+              type="button"
+              onClick={() => mudarDia(1)}
+              className="p-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
             <button
               type="button"
               onClick={() => setDataFiltro(hoje)}
@@ -1676,6 +1757,163 @@ function ViewAgenda({ clientes, atendentes }) {
         )}
       </div>
 
+      {/* VISÃO DIÁRIA EM 2 AGENDAS LADO A LADO (IGUAL À FOTO) */}
+      {modoVisao === "dia" && (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+          <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+            <h3 className="text-sm font-bold text-slate-700 capitalize">
+              {dataFormatadaExtenso}
+            </h3>
+            <span className="text-xs text-slate-500 font-semibold">
+              {listaDoDia.length} agendamento(s)
+            </span>
+          </div>
+
+          <div className="min-w-[700px]">
+            {/* Cabeçalho das Colunas */}
+            <div className="grid grid-cols-[72px_1fr_1fr] border-b border-slate-200 bg-slate-100/70">
+              <div className="p-2 text-center text-[11px] font-bold text-slate-500 border-r border-slate-200">
+                Hora
+              </div>
+              {SALAS_AGENDA.map((nomeSala, idx) => (
+                <div
+                  key={nomeSala}
+                  className={`p-2.5 text-center text-xs font-bold tracking-wide ${
+                    idx === 0
+                      ? "text-teal-900 border-r border-slate-200"
+                      : "text-amber-900"
+                  }`}
+                >
+                  {nomeSala}
+                </div>
+              ))}
+            </div>
+
+            {/* Linhas de Horário */}
+            <div className="divide-y divide-slate-200">
+              {HORARIOS_GRADE.map((slot) => {
+                const slotPrefix = slot.slice(0, 2); // ex: "08"
+                const ehCheia = slot.endsWith(":00");
+                const daSala = (nomeSala) =>
+                  listaDoDia.filter((a) => {
+                    const s = a.sala || "SALA 01";
+                    if (s !== nomeSala) return false;
+                    const h = a.hora || "00:00";
+                    if (ehCheia) {
+                      return h.startsWith(`${slotPrefix}:`) && Number(h.slice(3, 5)) < 30;
+                    }
+                    return h.startsWith(`${slotPrefix}:`) && Number(h.slice(3, 5)) >= 30;
+                  });
+
+                const s1 = daSala("SALA 01");
+                const s2 = daSala("SALA 02");
+
+                return (
+                  <div
+                    key={slot}
+                    className="grid grid-cols-[72px_1fr_1fr] min-h-[54px]"
+                  >
+                    <div className="p-2 text-right pr-3 text-[11px] font-semibold text-slate-500 border-r border-slate-200 bg-slate-50/50">
+                      {slot}
+                    </div>
+
+                    {[s1, s2].map((itensSala, idx) => (
+                      <div
+                        key={idx}
+                        className={`p-1.5 space-y-1.5 ${
+                          idx === 0
+                            ? "border-r border-slate-200 bg-white"
+                            : "bg-amber-50/20"
+                        }`}
+                      >
+                        {itensSala.map((a) => {
+                          const zap = formatarWhatsAppLink(
+                            a.celular,
+                            `Olá ${a.clienteNome}! Lembrete do seu horário na Befree Mamanguape (${a.sala || "SALA 01"}) em ${a.data
+                              .split("-")
+                              .reverse()
+                              .join("/")} às ${a.hora} (${a.regiao}). Podemos confirmar?`
+                          );
+                          return (
+                            <div
+                              key={a.id}
+                              className={`rounded-lg border p-2 text-[11px] space-y-0.5 shadow-sm ${
+                                idx === 0
+                                  ? "bg-rose-100/90 border-rose-300 text-rose-950"
+                                  : "bg-amber-100/90 border-amber-300 text-amber-950"
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="font-bold">
+                                  {a.hora}
+                                  {a.horaFim ? ` - ${a.horaFim}` : ""} • Técnica:{" "}
+                                  {a.tecnica}
+                                </p>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {zap && (
+                                    <a
+                                      href={zap}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="p-1 rounded bg-white/70 text-emerald-700 hover:bg-white"
+                                      title="Confirmar no WhatsApp"
+                                    >
+                                      <MessageCircle className="w-3.5 h-3.5" />
+                                    </a>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      window.confirm("Remover agendamento?") &&
+                                      deleteDoc(doc(db, "agendamentos", a.id))
+                                    }
+                                    className="p-1 rounded bg-white/70 text-rose-700 hover:bg-white"
+                                    title="Excluir"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                              <p className="font-bold text-xs">{a.clienteNome}</p>
+                              <p>
+                                <strong>Áreas:</strong> {a.regiao}
+                              </p>
+                              {a.observacao && (
+                                <p className="italic opacity-90">
+                                  <strong>Obs.:</strong> {a.observacao}
+                                </p>
+                              )}
+                              <div className="pt-1">
+                                <select
+                                  value={a.status || "Agendado"}
+                                  onChange={(e) =>
+                                    updateDoc(doc(db, "agendamentos", a.id), {
+                                      status: e.target.value,
+                                    })
+                                  }
+                                  className="text-[10px] font-semibold px-2 py-0.5 rounded border border-slate-300 bg-white/90"
+                                >
+                                  <option value="Agendado">Agendado</option>
+                                  <option value="Confirmado">Confirmado</option>
+                                  <option value="Concluído">Concluído</option>
+                                  <option value="Faltou">Faltou</option>
+                                  <option value="Cancelado">Cancelado</option>
+                                </select>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* VISÃO MENSAL COM DOMINGOS ASSINALADOS */}
       {modoVisao === "mes" && (
         <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 shadow-sm space-y-2">
           <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-bold">
@@ -1750,91 +1988,6 @@ function ViewAgenda({ clientes, atendentes }) {
               );
             })}
           </div>
-        </div>
-      )}
-
-      {modoVisao === "dia" && (
-        <div className="space-y-2.5">
-          <p className="text-xs font-bold text-slate-600">
-            Agendamentos de {dataFiltro.split("-").reverse().join("/")} (
-            {listaDoDia.length})
-          </p>
-          {listaDoDia.length === 0 ? (
-            <div className="bg-white rounded-xl border border-dashed border-slate-300 p-8 text-center text-xs text-slate-400">
-              Nenhum agendamento para este dia.
-            </div>
-          ) : (
-            listaDoDia.map((a) => {
-              const zap = formatarWhatsAppLink(
-                a.celular,
-                `Olá ${a.clienteNome}! Lembrete do seu horário na Befree Mamanguape em ${a.data
-                  .split("-")
-                  .reverse()
-                  .join("/")} às ${a.hora} (${a.regiao}). Podemos confirmar?`
-              );
-              return (
-                <div
-                  key={a.id}
-                  className="bg-white rounded-xl border border-slate-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="px-2 py-0.5 rounded-lg bg-teal-600 text-white text-xs font-bold">
-                        {a.hora}
-                      </span>
-                      <span className="text-sm font-bold text-slate-800">
-                        {a.clienteNome}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600">
-                      <strong>Área:</strong> {a.regiao} | <strong>Atendente:</strong>{" "}
-                      {a.tecnica}
-                    </p>
-                    {a.observacao && (
-                      <p className="text-[11px] text-slate-500 italic">{a.observacao}</p>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <select
-                      value={a.status || "Agendado"}
-                      onChange={(e) =>
-                        updateDoc(doc(db, "agendamentos", a.id), {
-                          status: e.target.value,
-                        })
-                      }
-                      className="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50"
-                    >
-                      <option value="Agendado">Agendado</option>
-                      <option value="Confirmado">Confirmado</option>
-                      <option value="Concluído">Concluído</option>
-                      <option value="Faltou">Faltou</option>
-                      <option value="Cancelado">Cancelado</option>
-                    </select>
-                    {zap && (
-                      <a
-                        href={zap}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="p-2 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                      >
-                        <MessageCircle className="w-4 h-4" />
-                      </a>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        window.confirm("Remover agendamento?") &&
-                        deleteDoc(doc(db, "agendamentos", a.id))
-                      }
-                      className="p-2 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })
-          )}
         </div>
       )}
     </div>
@@ -2391,7 +2544,7 @@ export default function App() {
   const [modoCliente, setModoCliente] = useState(params.get("modo") === "cliente" || params.get("anamnese") === "publica");
   const [enviadoPublico, setEnviadoPublico] = useState(false);
 
-  const [abaAtiva, setAbaAtiva] = useState("clientes");
+  const [abaAtiva, setAbaAtiva] = useState("agenda");
 
   const [clientes, setClientes] = useState([]);
   const [pacotes, setPacotes] = useState([]);
