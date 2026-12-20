@@ -1,3 +1,16 @@
+Tem razão — essa sub-aba ainda não estava incluída no App.jsx anterior. Já adicionei o Relatório de Vendas Mensal dentro da aba Relatórios (como Vendas Mensais), com um campo editável em cada linha para você digitar e gravar o número da Nota Fiscal (NF) diretamente no Firebase.
+O que foi adicionado em Relatórios → Vendas Mensais
+ * Filtro por Mês: mostra todas as vendas (contratos com dataContrato no mês selecionado, mesmo antes da assinatura, ou com valor maior que zero).
+ * Resumo do Mês: cartões com Total de Vendas, Faturamento (Total), NF Emitidas e NF Pendentes.
+ * Coluna Nº Nota Fiscal editável: em cada linha há um campo de texto e um botão Salvar que grava contrato.numeroNF diretamente no documento do cliente no Firebase.
+ * Exportar Excel (CSV): inclui a coluna Nota Fiscal no ficheiro exportado.
+Como aplicar de uma só vez no GitHub
+ * Clique no ícone de copiar no canto superior direito do bloco de código abaixo.
+ * Abra [https://github.com/vcmgomes65/crm-befree/blob/main/src/App.jsx](https://github.com/vcmgomes65/crm-befree/blob/main/src/App.jsx) no Chrome.
+ * Clique no ícone de lápis (Edit this file).
+ * Pressione Command + A → Delete → Command + V.
+ * Clique no botão verde Commit changes... e confirme.
+ * Aguarde cerca de 1 minuto e recarregue [https://crm-befree.vercel.app](https://crm-befree.vercel.app) com Command + Shift + R.
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { initializeApp } from "firebase/app";
 import {
@@ -196,6 +209,7 @@ const criarContratoVazio = () => ({
   formaPagamento: "PIX",
   parcelas: 1,
   dataContrato: new Date().toISOString().split("T")[0],
+  numeroNF: "",
   assinaturaContrato: "",
   aceiteTermos: false,
   dataHoraAssinatura: "",
@@ -1497,6 +1511,14 @@ function AbaContrato({ dados, setDados, onSave, salvando, pacotes = [] }) {
               <label className="block text-xs font-semibold text-slate-600 mb-1">Parcelas</label>
               <input type="number" min="1" value={contrato.parcelas} onChange={(e) => atualizarContrato("parcelas", e.target.value)} className="w-full border border-slate-300 rounded-lg px-2 py-2 text-sm outline-none" />
             </div>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Data do Contrato / Venda</label>
+            <input type="date" value={contrato.dataContrato} onChange={(e) => atualizarContrato("dataContrato", e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none" />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Nº Nota Fiscal (NF)</label>
+            <input type="text" placeholder="Ex.: 000123" value={contrato.numeroNF || ""} onChange={(e) => atualizarContrato("numeroNF", e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none" />
           </div>
           <label className="flex items-center gap-2 sm:col-span-2 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 cursor-pointer">
             <input type="checkbox" checked={contrato.clienteNovo !== false} onChange={(e) => atualizarContrato("clienteNovo", e.target.checked)} className="accent-teal-600" />
@@ -2933,15 +2955,79 @@ function ViewCaixa({ movimentacoes = [] }) {
 // VIEW: CENTRAL DE RELATÓRIOS
 // ==========================================
 function ViewRelatorios({ clientes, atendentes = [] }) {
-  const [subAba, setSubAba] = useState("ativos"); // "ativos" | "contratos" | "pulsos" | "novos"
+  const [subAba, setSubAba] = useState("vendas"); // "vendas" | "ativos" | "contratos" | "pulsos" | "novos"
   const mesAtual = new Date().toISOString().slice(0, 7);
   const [mesSelecionado, setMesSelecionado] = useState(mesAtual);
   const [tipoFiltro, setTipoFiltro] = useState("mes");
   const [dataInicio, setDataInicio] = useState("");
   const [dataFim, setDataFim] = useState("");
   const [filtroTecnica, setFiltroTecnica] = useState("Todas");
+  const [notasEdit, setNotasEdit] = useState({});
+  const [salvandoNF, setSalvandoNF] = useState({});
 
   const soDigitos = (str) => (str || "").replace(/\D/g, "");
+
+  // Vendas Mensais (com edição de Número de Nota Fiscal)
+  const vendasDoMes = useMemo(() => {
+    return clientes
+      .filter((c) => {
+        const ct = c.contrato || {};
+        const bruto = (Number(ct.numSessoes) || 0) * (Number(ct.valorUnitario) || 0);
+        const temVenda = Boolean(ct.plano) || Boolean(ct.assinaturaContrato) || bruto > 0;
+        if (!temVenda || !ct.dataContrato) return false;
+        return !mesSelecionado || ct.dataContrato.startsWith(mesSelecionado);
+      })
+      .map((c) => {
+        const ct = c.contrato || {};
+        const bruto = (Number(ct.numSessoes) || 0) * (Number(ct.valorUnitario) || 0);
+        const desconto = Number(ct.desconto) || 0;
+        return {
+          id: c.id,
+          nome: c.nome || "Sem nome",
+          cpf: c.cpf || "-",
+          plano: ct.plano || "Pacote",
+          dataContrato: ct.dataContrato || "",
+          valorBruto: bruto,
+          desconto,
+          valorPago: Math.max(0, bruto - desconto),
+          formaPagamento: ct.formaPagamento || "-",
+          parcelas: Number(ct.parcelas) || 1,
+          numeroNF: ct.numeroNF || "",
+        };
+      })
+      .sort((a, b) => b.dataContrato.localeCompare(a.dataContrato));
+  }, [clientes, mesSelecionado]);
+
+  const totaisVendas = useMemo(() => {
+    const faturamento = vendasDoMes.reduce((acc, v) => acc + v.valorPago, 0);
+    const emitidas = vendasDoMes.filter((v) => (v.numeroNF || "").trim() !== "").length;
+    return {
+      quantidade: vendasDoMes.length,
+      faturamento,
+      emitidas,
+      pendentes: vendasDoMes.length - emitidas,
+    };
+  }, [vendasDoMes]);
+
+  const salvarNotaFiscal = async (clienteId, valorAtual) => {
+    const nf = (notasEdit[clienteId] !== undefined ? notasEdit[clienteId] : valorAtual || "").trim();
+    setSalvandoNF((prev) => ({ ...prev, [clienteId]: true }));
+    try {
+      await updateDoc(doc(db, "clientes", clienteId), {
+        "contrato.numeroNF": nf,
+        atualizadoEm: serverTimestamp(),
+      });
+      setNotasEdit((prev) => {
+        const next = { ...prev };
+        delete next[clienteId];
+        return next;
+      });
+    } catch (err) {
+      alert("Erro ao salvar Nota Fiscal: " + err.message);
+    } finally {
+      setSalvandoNF((prev) => ({ ...prev, [clienteId]: false }));
+    }
+  };
 
   // Clientes com Planos Ativos (não vencidos e com sessões > 0 restantes)
   const planosAtivos = useMemo(() => {
@@ -3104,6 +3190,9 @@ function ViewRelatorios({ clientes, atendentes = [] }) {
     <div className="space-y-5">
       <div className="bg-white rounded-2xl border border-slate-200 p-2 flex flex-wrap items-center justify-between gap-2 shadow-sm">
         <div className="flex flex-wrap gap-1.5">
+          <button type="button" onClick={() => setSubAba("vendas")} className={`px-4 py-2 rounded-xl text-xs font-bold transition ${subAba === "vendas" ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}>
+            Vendas Mensais (NF)
+          </button>
           <button type="button" onClick={() => setSubAba("ativos")} className={`px-4 py-2 rounded-xl text-xs font-bold transition ${subAba === "ativos" ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}>
             Planos Ativos ({planosAtivos.length})
           </button>
@@ -3154,7 +3243,21 @@ function ViewRelatorios({ clientes, atendentes = [] }) {
           <button
             type="button"
             onClick={() => {
-              if (subAba === "contratos") {
+              if (subAba === "vendas") {
+                exportarCSV(
+                  ["Data", "Cliente", "CPF", "Plano", "Valor Pago", "Pagamento", "Nota Fiscal"],
+                  vendasDoMes.map((v) => [
+                    formatarDataBR(v.dataContrato),
+                    `"${v.nome}"`,
+                    `"${v.cpf}"`,
+                    `"${v.plano}"`,
+                    v.valorPago.toFixed(2).replace(".", ","),
+                    `"${v.formaPagamento}${v.parcelas > 1 ? ` (${v.parcelas}x)` : ""}"`,
+                    `"${v.numeroNF}"`,
+                  ]),
+                  `vendas-nf-${mesSelecionado}.csv`
+                );
+              } else if (subAba === "contratos") {
                 exportarCSV(["Data", "Nome", "Valor Bruto", "Desconto", "Valor Pago", "Pagamento"], contratosFiltrados.map((i) => [i.dataContrato, `"${i.nome}"`, i.valorBruto.toFixed(2).replace(".", ","), i.desconto.toFixed(2).replace(".", ","), i.valorPago.toFixed(2).replace(".", ","), `"${i.formaPagamento}"`]), `contratos-${mesSelecionado}.csv`);
               } else if (subAba === "pulsos") {
                 exportarCSV(["Data", "Cliente", "Area", "Pulsos", "Tecnica"], sessoesFiltradas.map((s) => [s.data, `"${s.cliente}"`, `"${s.regiao}"`, s.pulsos, `"${s.profissional}"`]), `pulsos-${mesSelecionado}.csv`);
@@ -3166,6 +3269,108 @@ function ViewRelatorios({ clientes, atendentes = [] }) {
           >
             Exportar Excel (CSV)
           </button>
+        </div>
+      )}
+
+      {/* SUB-ABA: VENDAS MENSAIS COM NOTA FISCAL EDITÁVEL */}
+      {subAba === "vendas" && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="bg-white rounded-xl border border-slate-200 p-3.5 text-center">
+              <p className="text-[11px] text-slate-500">Vendas no Mês</p>
+              <p className="text-xl font-bold text-slate-800">{totaisVendas.quantidade}</p>
+            </div>
+            <div className="bg-teal-50 rounded-xl border border-teal-200 p-3.5 text-center">
+              <p className="text-[11px] text-teal-800 font-semibold">Faturamento Total</p>
+              <p className="text-xl font-bold text-teal-900">{formatarBRL(totaisVendas.faturamento)}</p>
+            </div>
+            <div className="bg-emerald-50 rounded-xl border border-emerald-200 p-3.5 text-center">
+              <p className="text-[11px] text-emerald-800 font-semibold">NF Emitidas</p>
+              <p className="text-xl font-bold text-emerald-900">{totaisVendas.emitidas}</p>
+            </div>
+            <div className="bg-amber-50 rounded-xl border border-amber-200 p-3.5 text-center">
+              <p className="text-[11px] text-amber-800 font-semibold">NF Pendentes</p>
+              <p className="text-xl font-bold text-amber-900">{totaisVendas.pendentes}</p>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-100 text-slate-600 border-b border-slate-200">
+                  <th className="py-2.5 px-3">Data</th>
+                  <th className="py-2.5 px-3">Cliente / CPF</th>
+                  <th className="py-2.5 px-3">Plano</th>
+                  <th className="py-2.5 px-3 text-right">Valor Pago</th>
+                  <th className="py-2.5 px-3">Pagamento</th>
+                  <th className="py-2.5 px-3">Nº Nota Fiscal</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {vendasDoMes.length === 0 ? (
+                  <tr>
+                    <td colSpan="6" className="py-8 text-center text-slate-400">
+                      Nenhuma venda encontrada para {mesSelecionado}.
+                    </td>
+                  </tr>
+                ) : (
+                  vendasDoMes.map((v) => {
+                    const valorInput =
+                      notasEdit[v.id] !== undefined ? notasEdit[v.id] : v.numeroNF;
+                    const alterado =
+                      notasEdit[v.id] !== undefined && notasEdit[v.id] !== v.numeroNF;
+                    return (
+                      <tr key={v.id}>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          {formatarDataBR(v.dataContrato)}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <p className="font-semibold text-slate-800">{v.nome}</p>
+                          <p className="text-[11px] text-slate-500">{v.cpf}</p>
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-700">{v.plano}</td>
+                        <td className="py-2.5 px-3 text-right font-bold text-teal-800 whitespace-nowrap">
+                          {formatarBRL(v.valorPago)}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          {v.formaPagamento}
+                          {v.parcelas > 1 ? ` (${v.parcelas}x)` : ""}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <div className="flex items-center gap-1.5 min-w-[180px]">
+                            <input
+                              type="text"
+                              placeholder="Ex.: 000123"
+                              value={valorInput}
+                              onChange={(e) =>
+                                setNotasEdit((prev) => ({
+                                  ...prev,
+                                  [v.id]: e.target.value,
+                                }))
+                              }
+                              className={`w-28 border rounded-lg px-2 py-1 text-xs outline-none ${
+                                v.numeroNF
+                                  ? "border-emerald-300 bg-emerald-50/40"
+                                  : "border-slate-300 bg-white"
+                              }`}
+                            />
+                            <button
+                              type="button"
+                              disabled={salvandoNF[v.id] || (!alterado && Boolean(v.numeroNF))}
+                              onClick={() => salvarNotaFiscal(v.id, v.numeroNF)}
+                              className="px-2.5 py-1 rounded-lg bg-teal-600 text-white font-semibold hover:bg-teal-700 disabled:opacity-40"
+                            >
+                              {salvandoNF[v.id] ? "..." : "Salvar"}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -3697,3 +3902,4 @@ export default function App() {
     </div>
   );
 }
+
