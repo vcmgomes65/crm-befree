@@ -1,13 +1,3 @@
-Pronto — já ajustei o src/App.jsx completo com os três pontos que você pediu:
- * Contrato expandido de verdade (sem caixa rolável interna): removi o overflow-y-auto / max-h-[400px] do bloco de cláusulas e mantive todas as 16 cláusulas completas abertas na tela e na impressão/PDF (com o aceite de leitura integral e a assinatura fixa da empresa).
- * Gerar Nova Venda na aba Contrato e Venda: adicionei o botão Nova Venda (Limpar Campos) para iniciar uma venda nova do zero (zerando plano, sessões, valores, desconto, parcelas, NF, aceite e assinatura), além do histórico de vendas/contratos salvos no Firestore (vendas_contratos) para você consultar depois.
- * Aba Registrar Sessões removida: tirei do menu de navegação (navItems) e do <main>.
-Como colocar no GitHub
- * Clique em copiar no bloco abaixo.
- * Abra [https://github.com/vcmgomes65/crm-befree/edit/main/src/App.jsx](https://github.com/vcmgomes65/crm-befree/edit/main/src/App.jsx).
- * Selecione tudo (Command + A), apague e cole (Command + V).
- * Clique em Commit changes... e confirme na branch main.
- * Aguarde o deploy ficar Ready na Vercel e recarregue [https://crm-befree.vercel.app](https://crm-befree.vercel.app) com Command + Shift + R.
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { initializeApp } from "firebase/app";
 import {
@@ -119,6 +109,13 @@ const PERGUNTAS_CLINICAS = [
 ];
 const FORMAS_PAGAMENTO = ["Dinheiro", "PIX", "Cartão de Crédito", "Cartão de Débito", "Recorrente"];
 const SALAS_AGENDA = ["SALA 01", "ENCAIXES SALA 01", "SALA 02", "ENCAIXES SALA 02"];
+const HORARIOS_GRADE = [
+  "07:00", "07:30", "08:00", "08:30", "09:00", "09:30",
+  "10:00", "10:30", "11:00", "11:30", "12:00", "12:30",
+  "13:00", "13:30", "14:00", "14:30", "15:00", "15:30",
+  "16:00", "16:30", "17:00", "17:30", "18:00", "18:30",
+  "19:00", "19:30", "20:00",
+];
 const STATUS_AGENDAMENTO_CORES = {
   Agendado: "bg-sky-100 border-sky-300 text-sky-950",
   Confirmado: "bg-emerald-100 border-emerald-300 text-emerald-950",
@@ -323,6 +320,10 @@ function ContratoIntegralDocumento({
     ? `${window.location.origin}${window.location.pathname}?modo=contrato&clienteId=${cliente.id}`
     : "";
 
+  const enderecoCliente = [cliente?.endereco, cliente?.bairro, cliente?.cidade, cliente?.cep]
+    .filter(Boolean)
+    .join(", ");
+
   const textoAssinado = [
     "CONTRATO ASSINADO — BEFREE DEPILAÇÃO A LASER LTDA",
     `Contratante: ${cliente?.nome || "-"} | CPF: ${cliente?.cpf || "-"}`,
@@ -338,30 +339,42 @@ function ContratoIntegralDocumento({
 
   return (
     <div className="bg-white rounded-2xl border border-slate-300 p-5 sm:p-7 text-xs text-slate-800 space-y-5 shadow-sm print:border-0 print:shadow-none">
-      <div className="text-center border-b pb-4">
-        <h2 className="font-bold text-base uppercase">Contrato de Prestação de Serviços Estéticos</h2>
+      <div className="text-center border-b pb-4 space-y-1">
+        <h2 className="font-bold text-base uppercase tracking-wide">
+          Contrato Particular de Prestação de Serviços Estéticos
+        </h2>
         <p className="font-semibold text-teal-800 text-sm">
-          Depilação por Luz Intensa Pulsada (IPL) — Texto Integral (16 Cláusulas)
+          Depilação por Luz Intensa Pulsada (IPL) — Instrumento Integral (16 Cláusulas)
         </p>
       </div>
 
-      <p>
-        <strong>CONTRATADA:</strong> BEFREE DEPILAÇÃO A LASER LTDA, CNPJ nº 69.239.904/0001-70, Av. Getúlio Vargas, nº 198, Centro, Mamanguape/PB.
-        <br />
-        <strong>CONTRATANTE:</strong> {cliente?.nome || "________________"} — <strong>CPF:</strong> {cliente?.cpf || "________________"} — <strong>Tel.:</strong> {cliente?.celular || "________________"} — <strong>E-mail:</strong> {cliente?.email || "________________"}
-      </p>
+      <div className="space-y-2 leading-relaxed">
+        <p>
+          <strong>CONTRATADA:</strong> BEFREE DEPILAÇÃO A LASER LTDA, pessoa jurídica de direito privado, inscrita no CNPJ nº 69.239.904/0001-70, com sede na Av. Getúlio Vargas, nº 198, Centro, Mamanguape/PB, CEP 58280-000.
+        </p>
+        <p>
+          <strong>CONTRATANTE:</strong> {cliente?.nome || "________________"} — <strong>CPF:</strong> {cliente?.cpf || "________________"} — <strong>Data Nasc.:</strong> {formatarDataBR(cliente?.dataNasc)}
+          <br />
+          <strong>Endereço:</strong> {enderecoCliente || "________________"} — <strong>Tel./WhatsApp:</strong> {cliente?.celular || "________________"} — <strong>E-mail:</strong> {cliente?.email || "________________"}
+        </p>
+      </div>
 
       <div className="bg-slate-50 border rounded-xl p-4 space-y-1">
-        <p>
-          <strong>Plano:</strong> {contrato.plano || "-"} | <strong>Data:</strong> {formatarDataBR(contrato.dataContrato)} | <strong>Validade:</strong> {formatarDataBR(contrato.validadeAte)} | <strong>Sessões:</strong> {numSessoes}
+        <p className="font-bold uppercase text-[11px] text-slate-900 mb-1">
+          Quadro-Resumo e Condições Comerciais
         </p>
-        <p><strong>Serviços:</strong> {contrato.servicos || "-"}</p>
         <p>
-          <strong>Subtotal:</strong> {formatarBRL(subtotal)} | <strong>Desconto:</strong> {formatarBRL(desconto)} | <strong>Total:</strong> {formatarBRL(totalFinal)} | <strong>Pagamento:</strong> {contrato.formaPagamento} ({parcelas}x de {formatarBRL(valorParcela)})
+          <strong>Plano:</strong> {contrato.plano || "-"} | <strong>Data do Contrato:</strong> {formatarDataBR(contrato.dataContrato)} | <strong>Validade:</strong> {formatarDataBR(contrato.validadeAte)} | <strong>Nº NF:</strong> {contrato.numeroNF || "-"}
+        </p>
+        <p><strong>Serviços / Áreas Contratadas:</strong> {contrato.servicos || "-"}</p>
+        <p>
+          <strong>Sessões:</strong> {numSessoes} | <strong>Valor Unitário:</strong> {formatarBRL(valorUnitario)} | <strong>Subtotal:</strong> {formatarBRL(subtotal)} | <strong>Desconto:</strong> {formatarBRL(desconto)}
+        </p>
+        <p>
+          <strong>Total Final:</strong> {formatarBRL(totalFinal)} | <strong>Forma de Pagamento:</strong> {contrato.formaPagamento} ({parcelas}x de {formatarBRL(valorParcela)})
         </p>
       </div>
 
-      {/* Todas as 16 cláusulas expandidas na tela e no PDF */}
       <div className="space-y-2.5 border rounded-xl p-4 bg-slate-50/60 text-[11.5px] leading-relaxed print:border-0 print:p-0">
         {CLAUSULAS_CONTRATO.map(([titulo, texto]) => (
           <p key={titulo}>
@@ -386,7 +399,7 @@ function ContratoIntegralDocumento({
           className="mt-0.5 accent-teal-600"
         />
         <span className="text-[11px] text-teal-950 font-medium">
-          Li integralmente as 16 cláusulas deste contrato e concordo com os termos.
+          Declaro que li integralmente as 16 cláusulas deste contrato, recebi o quadro-resumo e concordo com os termos.
         </span>
       </label>
 
@@ -937,66 +950,199 @@ function ViewAgenda({ clientes, atendentes }) {
   const [regiao, setRegiao] = useState("");
   const [tecnica, setTecnica] = useState(atendentes[0]?.nome || "Sara (Gerente)");
 
-  useEffect(() => onSnapshot(query(collection(db, "agendamentos"), orderBy("data", "asc")), (s) => setAgendamentos(s.docs.map((d) => ({ id: d.id, ...d.data() })))), []);
+  useEffect(
+    () =>
+      onSnapshot(query(collection(db, "agendamentos"), orderBy("data", "asc")), (s) =>
+        setAgendamentos(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+      ),
+    []
+  );
 
   const salvarAgendamento = async (e) => {
     e.preventDefault();
     if (!clienteNome.trim()) return;
-    const payload = { sala, clienteId: clienteId || null, clienteNome: clienteNome.trim(), celular: celular.trim(), data, hora, regiao: regiao.trim() || "Área", tecnica };
-    if (editandoAgId) await updateDoc(doc(db, "agendamentos", editandoAgId), { ...payload, atualizadoEm: serverTimestamp() });
-    else await addDoc(collection(db, "agendamentos"), { ...payload, status: "Agendado", criadoEm: serverTimestamp() });
-    setEditandoAgId(null); setClienteNome(""); setCelular(""); setRegiao("");
+    const payload = {
+      sala,
+      clienteId: clienteId || null,
+      clienteNome: clienteNome.trim(),
+      celular: celular.trim(),
+      data,
+      hora,
+      regiao: regiao.trim() || "Área",
+      tecnica,
+    };
+    if (editandoAgId) {
+      await updateDoc(doc(db, "agendamentos", editandoAgId), { ...payload, atualizadoEm: serverTimestamp() });
+    } else {
+      await addDoc(collection(db, "agendamentos"), { ...payload, status: "Agendado", criadoEm: serverTimestamp() });
+    }
+    setEditandoAgId(null);
+    setClienteNome("");
+    setCelular("");
+    setRegiao("");
   };
 
   const doisDiasAntes = agendamentos.filter((a) => a.data === emDoisDias && a.status !== "Cancelado");
-  const confirmadosManha = agendamentos.filter((a) => a.data === hoje && a.status === "Confirmado" && (a.hora || "00:00") < "12:00");
-  const listaDoDia = agendamentos.filter((a) => a.data === dataFiltro).sort((a, b) => (a.hora || "").localeCompare(b.hora || ""));
+  const confirmadosManha = agendamentos.filter(
+    (a) => a.data === hoje && a.status === "Confirmado" && (a.hora || "00:00") < "12:00"
+  );
+  const listaDoDia = agendamentos
+    .filter((a) => a.data === dataFiltro)
+    .sort((a, b) => (a.hora || "").localeCompare(b.hora || ""));
 
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="bg-sky-50 border border-sky-200 rounded-2xl p-4 space-y-2 text-xs">
-          <h3 className="font-bold text-sky-950 flex items-center gap-1.5"><BellRing className="w-4 h-4" /> 2 Dias Antes — Pedir Confirmação ({formatarDataBR(emDoisDias)})</h3>
+          <h3 className="font-bold text-sky-950 flex items-center gap-1.5">
+            <BellRing className="w-4 h-4" /> 2 Dias Antes — Pedir Confirmação ({formatarDataBR(emDoisDias)})
+          </h3>
           {doisDiasAntes.map((a) => {
-            const zap = formatarWhatsAppLink(a.celular, `Olá ${a.clienteNome}! Lembrete da sessão em ${formatarDataBR(a.data)} às ${a.hora} (${a.regiao}). Podemos confirmar?`);
-            return <div key={a.id} className="bg-white rounded-xl border p-2.5 flex justify-between items-center"><span><strong>{a.clienteNome}</strong> • {a.hora} {a.enviado2Dias ? "✓" : ""}</span>{zap && <a href={zap} target="_blank" rel="noreferrer" onClick={() => updateDoc(doc(db, "agendamentos", a.id), { enviado2Dias: true })} className="px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold">Confirmar</a>}</div>;
+            const zap = formatarWhatsAppLink(
+              a.celular,
+              `Olá ${a.clienteNome}! Lembrete da sessão em ${formatarDataBR(a.data)} às ${a.hora} (${a.regiao}). Podemos confirmar?`
+            );
+            return (
+              <div key={a.id} className="bg-white rounded-xl border p-2.5 flex justify-between items-center">
+                <span><strong>{a.clienteNome}</strong> • {a.hora} {a.enviado2Dias ? "✓" : ""}</span>
+                {zap && (
+                  <a href={zap} target="_blank" rel="noreferrer" onClick={() => updateDoc(doc(db, "agendamentos", a.id), { enviado2Dias: true })} className="px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold">
+                    Confirmar
+                  </a>
+                )}
+              </div>
+            );
           })}
         </div>
         <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-2 text-xs">
-          <h3 className="font-bold text-emerald-950 flex items-center gap-1.5"><BellRing className="w-4 h-4" /> Manhã — Só Confirmados ({formatarDataBR(hoje)})</h3>
+          <h3 className="font-bold text-emerald-950 flex items-center gap-1.5">
+            <BellRing className="w-4 h-4" /> Manhã — Só Confirmados ({formatarDataBR(hoje)})
+          </h3>
           {confirmadosManha.map((a) => {
-            const zap = formatarWhatsAppLink(a.celular, `Bom dia ${a.clienteNome}! Aviso da sessão CONFIRMADA hoje às ${a.hora} na Befree Mamanguape.`);
-            return <div key={a.id} className="bg-white rounded-xl border p-2.5 flex justify-between items-center"><span><strong>{a.clienteNome}</strong> • {a.hora} {a.avisoManhaEnviado ? "✓" : ""}</span>{zap && <a href={zap} target="_blank" rel="noreferrer" onClick={() => updateDoc(doc(db, "agendamentos", a.id), { avisoManhaEnviado: true })} className="px-2.5 py-1 rounded bg-teal-600 text-white font-semibold">Avisar</a>}</div>;
+            const zap = formatarWhatsAppLink(
+              a.celular,
+              `Bom dia ${a.clienteNome}! Aviso da sessão CONFIRMADA hoje às ${a.hora} na Befree Mamanguape.`
+            );
+            return (
+              <div key={a.id} className="bg-white rounded-xl border p-2.5 flex justify-between items-center">
+                <span><strong>{a.clienteNome}</strong> • {a.hora} {a.avisoManhaEnviado ? "✓" : ""}</span>
+                {zap && (
+                  <a href={zap} target="_blank" rel="noreferrer" onClick={() => updateDoc(doc(db, "agendamentos", a.id), { avisoManhaEnviado: true })} className="px-2.5 py-1 rounded bg-teal-600 text-white font-semibold">
+                    Avisar
+                  </a>
+                )}
+              </div>
+            );
           })}
         </div>
       </div>
 
       <form onSubmit={salvarAgendamento} className="bg-white rounded-2xl border p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
-        <select value={sala} onChange={(e) => setSala(e.target.value)} className="border rounded-lg px-3 py-2">{SALAS_AGENDA.map((s) => <option key={s}>{s}</option>)}</select>
-        <select value={clienteId} onChange={(e) => { setClienteId(e.target.value); const c = clientes.find((x) => x.id === e.target.value); if (c) { setClienteNome(c.nome); setCelular(c.celular || ""); setRegiao(c.contrato?.servicos || ""); } }} className="border rounded-lg px-3 py-2"><option value="">Cliente...</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select>
+        <select value={sala} onChange={(e) => setSala(e.target.value)} className="border rounded-lg px-3 py-2 font-bold text-teal-900 bg-teal-50/50">
+          {SALAS_AGENDA.map((s) => <option key={s}>{s}</option>)}
+        </select>
+        <select value={clienteId} onChange={(e) => { setClienteId(e.target.value); const c = clientes.find((x) => x.id === e.target.value); if (c) { setClienteNome(c.nome); setCelular(c.celular || ""); setRegiao(c.contrato?.servicos || ""); } }} className="border rounded-lg px-3 py-2">
+          <option value="">Cliente...</option>
+          {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+        </select>
         <input required placeholder="Nome *" value={clienteNome} onChange={(e) => setClienteNome(e.target.value)} className="border rounded-lg px-3 py-2" />
         <input placeholder="Celular" value={celular} onChange={(e) => setCelular(e.target.value)} className="border rounded-lg px-3 py-2" />
         <input type="date" required value={data} onChange={(e) => setData(e.target.value)} className="border rounded-lg px-3 py-2" />
         <input type="time" required value={hora} onChange={(e) => setHora(e.target.value)} className="border rounded-lg px-3 py-2" />
         <input placeholder="Áreas" value={regiao} onChange={(e) => setRegiao(e.target.value)} className="border rounded-lg px-3 py-2" />
-        <button className="rounded-xl bg-teal-600 text-white font-bold">{editandoAgId ? "Salvar Alterações" : "Agendar"}</button>
+        <button className="rounded-xl bg-teal-600 text-white font-bold">{editandoAgId ? "Salvar Alterações" : `Agendar em ${sala}`}</button>
       </form>
 
-      <div className="bg-white rounded-2xl border p-4 space-y-3">
-        <div className="flex justify-between items-center"><h3 className="text-sm font-bold">Agenda ({formatarDataBR(dataFiltro)})</h3><input type="date" value={dataFiltro} onChange={(e) => setDataFiltro(e.target.value)} className="border rounded-lg px-2.5 py-1 text-xs" /></div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-          {listaDoDia.map((a) => (
-            <div key={a.id} className={`rounded-xl border p-3 space-y-1.5 ${STATUS_AGENDAMENTO_CORES[a.status] || STATUS_AGENDAMENTO_CORES.Agendado}`}>
-              <div className="flex justify-between">
-                <span className="font-bold">{a.hora} • {a.sala} • {a.clienteNome}</span>
-                <div className="flex gap-1">
-                  <button onClick={() => { setEditandoAgId(a.id); setSala(a.sala || "SALA 01"); setClienteId(a.clienteId || ""); setClienteNome(a.clienteNome); setCelular(a.celular || ""); setData(a.data); setHora(a.hora); setRegiao(a.regiao || ""); setTecnica(a.tecnica || ""); }} className="p-1 bg-white/80 rounded"><Edit3 className="w-3.5 h-3.5" /></button>
-                  <button onClick={() => deleteDoc(doc(db, "agendamentos", a.id))} className="p-1 bg-white/80 rounded text-rose-700"><Trash2 className="w-3.5 h-3.5" /></button>
-                </div>
+      {/* Grade de 4 Colunas por Sala */}
+      <div className="bg-white rounded-2xl border shadow-sm overflow-x-auto">
+        <div className="px-4 py-3 border-b bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-slate-800">Agenda por Salas ({formatarDataBR(dataFiltro)})</h3>
+          <div className="flex items-center gap-2">
+            <input type="date" value={dataFiltro} onChange={(e) => setDataFiltro(e.target.value)} className="border rounded-lg px-2.5 py-1 text-xs bg-white" />
+            <button type="button" onClick={() => setDataFiltro(hoje)} className="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-700 text-xs font-semibold">Hoje</button>
+          </div>
+        </div>
+
+        <div className="min-w-[980px]">
+          <div className="grid grid-cols-[68px_1fr_1fr_1fr_1fr] border-b bg-slate-100/80 text-xs font-bold">
+            <div className="p-2.5 text-center text-slate-500 border-r">Hora</div>
+            {SALAS_AGENDA.map((nomeSala, idx) => (
+              <div key={nomeSala} className={`p-2.5 text-center ${idx < SALAS_AGENDA.length - 1 ? "border-r" : ""} ${nomeSala.includes("ENCAIXES") ? "text-amber-900 bg-amber-50/50" : "text-teal-900"}`}>
+                {nomeSala}
               </div>
-              <select value={a.status || "Agendado"} onChange={(e) => updateDoc(doc(db, "agendamentos", a.id), { status: e.target.value })} className="border rounded px-2 py-1 text-[11px] bg-white">{Object.keys(STATUS_AGENDAMENTO_CORES).map((st) => <option key={st}>{st}</option>)}</select>
-            </div>
-          ))}
+            ))}
+          </div>
+
+          <div className="divide-y">
+            {HORARIOS_GRADE.map((slot) => {
+              const prefixo = slot.slice(0, 2);
+              const ehCheia = slot.endsWith(":00");
+              return (
+                <div key={slot} className="grid grid-cols-[68px_1fr_1fr_1fr_1fr] min-h-[54px]">
+                  <div className="p-2 text-right pr-2.5 text-[11px] font-semibold text-slate-500 border-r bg-slate-50/50">
+                    {slot}
+                  </div>
+                  {SALAS_AGENDA.map((nomeSala, idx) => {
+                    const itens = listaDoDia.filter((a) => {
+                      const s = a.sala || "SALA 01";
+                      if (s !== nomeSala) return false;
+                      const h = a.hora || "00:00";
+                      return ehCheia
+                        ? h.startsWith(`${prefixo}:`) && Number(h.slice(3, 5)) < 30
+                        : h.startsWith(`${prefixo}:`) && Number(h.slice(3, 5)) >= 30;
+                    });
+                    return (
+                      <div key={nomeSala} className={`p-1.5 space-y-1.5 ${idx < SALAS_AGENDA.length - 1 ? "border-r" : ""} ${nomeSala.includes("ENCAIXES") ? "bg-amber-50/15" : "bg-white"}`}>
+                        {itens.map((a) => (
+                          <div key={a.id} className={`rounded-lg border p-2 text-[11px] space-y-1 ${STATUS_AGENDAMENTO_CORES[a.status] || STATUS_AGENDAMENTO_CORES.Agendado}`}>
+                            <div className="flex justify-between items-start gap-1">
+                              <span className="font-bold">{a.hora} • {a.clienteNome}</span>
+                              <div className="flex gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditandoAgId(a.id);
+                                    setSala(a.sala || "SALA 01");
+                                    setClienteId(a.clienteId || "");
+                                    setClienteNome(a.clienteNome);
+                                    setCelular(a.celular || "");
+                                    setData(a.data);
+                                    setHora(a.hora);
+                                    setRegiao(a.regiao || "");
+                                    setTecnica(a.tecnica || "");
+                                  }}
+                                  className="p-0.5 bg-white/80 rounded"
+                                  title="Editar"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => deleteDoc(doc(db, "agendamentos", a.id))}
+                                  className="p-0.5 bg-white/80 rounded text-rose-700"
+                                  title="Excluir"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                            <p className="truncate"><strong>Áreas:</strong> {a.regiao}</p>
+                            <select
+                              value={a.status || "Agendado"}
+                              onChange={(e) => updateDoc(doc(db, "agendamentos", a.id), { status: e.target.value })}
+                              className="w-full border rounded px-1.5 py-0.5 text-[10px] bg-white"
+                            >
+                              {Object.keys(STATUS_AGENDAMENTO_CORES).map((st) => <option key={st}>{st}</option>)}
+                            </select>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>
@@ -1009,8 +1155,15 @@ function ViewCaixa({ movimentacoes }) {
   const [tipo, setTipo] = useState("Entrada");
   return (
     <div className="space-y-4">
-      <form onSubmit={async (e) => { e.preventDefault(); await addDoc(collection(db, "caixa"), { tipo, descricao, valor: Number(valor) || 0, data: new Date().toISOString().split("T")[0], criadoEm: serverTimestamp() }); setDescricao(""); setValor(""); }} className="bg-white rounded-2xl border p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs"><select value={tipo} onChange={(e) => setTipo(e.target.value)} className="border rounded-lg px-3 py-2"><option>Entrada</option><option>Saída</option></select><input required placeholder="Descrição" value={descricao} onChange={(e) => setDescricao(e.target.value)} className="border rounded-lg px-3 py-2" /><input type="number" step="0.01" required placeholder="Valor" value={valor} onChange={(e) => setValor(e.target.value)} className="border rounded-lg px-3 py-2" /><button className="rounded-xl bg-teal-600 text-white font-bold">Lançar</button></form>
-      <div className="bg-white rounded-xl border divide-y text-xs">{movimentacoes.map((m) => <div key={m.id} className="p-3 flex justify-between"><span>{m.descricao} ({m.tipo})</span><span className="font-bold">{formatarBRL(m.valor)}</span></div>)}</div>
+      <form onSubmit={async (e) => { e.preventDefault(); await addDoc(collection(db, "caixa"), { tipo, descricao, valor: Number(valor) || 0, data: new Date().toISOString().split("T")[0], criadoEm: serverTimestamp() }); setDescricao(""); setValor(""); }} className="bg-white rounded-2xl border p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+        <select value={tipo} onChange={(e) => setTipo(e.target.value)} className="border rounded-lg px-3 py-2"><option>Entrada</option><option>Saída</option></select>
+        <input required placeholder="Descrição" value={descricao} onChange={(e) => setDescricao(e.target.value)} className="border rounded-lg px-3 py-2" />
+        <input type="number" step="0.01" required placeholder="Valor" value={valor} onChange={(e) => setValor(e.target.value)} className="border rounded-lg px-3 py-2" />
+        <button className="rounded-xl bg-teal-600 text-white font-bold">Lançar</button>
+      </form>
+      <div className="bg-white rounded-xl border divide-y text-xs">
+        {movimentacoes.map((m) => <div key={m.id} className="p-3 flex justify-between"><span>{m.descricao} ({m.tipo})</span><span className="font-bold">{formatarBRL(m.valor)}</span></div>)}
+      </div>
     </div>
   );
 }
@@ -1024,11 +1177,25 @@ function ViewRelatorios({ clientes }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2"><button onClick={() => setSubAba("vendas")} className={`px-4 py-2 rounded-xl text-xs font-bold ${subAba === "vendas" ? "bg-teal-600 text-white" : "bg-white border"}`}>Vendas Mensais (NF)</button><button onClick={() => setSubAba("ativos")} className={`px-4 py-2 rounded-xl text-xs font-bold ${subAba === "ativos" ? "bg-teal-600 text-white" : "bg-white border"}`}>Planos Ativos ({planosAtivos.length})</button><input type="month" value={mes} onChange={(e) => setMes(e.target.value)} className="border rounded-xl px-3 py-1.5 text-xs bg-white" /></div>
+      <div className="flex flex-wrap gap-2">
+        <button onClick={() => setSubAba("vendas")} className={`px-4 py-2 rounded-xl text-xs font-bold ${subAba === "vendas" ? "bg-teal-600 text-white" : "bg-white border"}`}>Vendas Mensais (NF)</button>
+        <button onClick={() => setSubAba("ativos")} className={`px-4 py-2 rounded-xl text-xs font-bold ${subAba === "ativos" ? "bg-teal-600 text-white" : "bg-white border"}`}>Planos Ativos ({planosAtivos.length})</button>
+        <input type="month" value={mes} onChange={(e) => setMes(e.target.value)} className="border rounded-xl px-3 py-1.5 text-xs bg-white" />
+      </div>
       {subAba === "vendas" ? (
-        <div className="bg-white rounded-xl border overflow-x-auto"><table className="w-full text-xs text-left"><thead><tr className="bg-slate-100 border-b"><th className="p-2.5">Data</th><th className="p-2.5">Cliente</th><th className="p-2.5">Plano</th><th className="p-2.5">Valor</th><th className="p-2.5">Nota Fiscal</th></tr></thead><tbody>{vendasDoMes.map((v) => <tr key={v.id} className="border-b"><td className="p-2.5">{formatarDataBR(v.data)}</td><td className="p-2.5 font-semibold">{v.nome}</td><td className="p-2.5">{v.plano}</td><td className="p-2.5 font-bold text-teal-800">{formatarBRL(v.valorPago)}</td><td className="p-2.5 flex gap-1.5"><input value={notas[v.id] !== undefined ? notas[v.id] : v.numeroNF} onChange={(e) => setNotas((p) => ({ ...p, [v.id]: e.target.value }))} className="border rounded px-2 py-1 w-28" placeholder="Nº NF" /><button onClick={() => updateDoc(doc(db, "clientes", v.id), { "contrato.numeroNF": (notas[v.id] ?? v.numeroNF).trim() })} className="px-2.5 py-1 rounded bg-teal-600 text-white font-semibold">Salvar</button></td></tr>)}</tbody></table></div>
+        <div className="bg-white rounded-xl border overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead><tr className="bg-slate-100 border-b"><th className="p-2.5">Data</th><th className="p-2.5">Cliente</th><th className="p-2.5">Plano</th><th className="p-2.5">Valor</th><th className="p-2.5">Nota Fiscal</th></tr></thead>
+            <tbody>{vendasDoMes.map((v) => <tr key={v.id} className="border-b"><td className="p-2.5">{formatarDataBR(v.data)}</td><td className="p-2.5 font-semibold">{v.nome}</td><td className="p-2.5">{v.plano}</td><td className="p-2.5 font-bold text-teal-800">{formatarBRL(v.valorPago)}</td><td className="p-2.5 flex gap-1.5"><input value={notas[v.id] !== undefined ? notas[v.id] : v.numeroNF} onChange={(e) => setNotas((p) => ({ ...p, [v.id]: e.target.value }))} className="border rounded px-2 py-1 w-28" placeholder="Nº NF" /><button onClick={() => updateDoc(doc(db, "clientes", v.id), { "contrato.numeroNF": (notas[v.id] ?? v.numeroNF).trim() })} className="px-2.5 py-1 rounded bg-teal-600 text-white font-semibold">Salvar</button></td></tr>)}</tbody>
+          </table>
+        </div>
       ) : (
-        <div className="bg-white rounded-xl border overflow-x-auto"><table className="w-full text-xs text-left"><thead><tr className="bg-slate-100 border-b"><th className="p-2.5">Cliente</th><th className="p-2.5">Plano</th><th className="p-2.5">Sessões</th><th className="p-2.5">Validade</th></tr></thead><tbody>{planosAtivos.map((p) => <tr key={p.id} className="border-b"><td className="p-2.5 font-semibold">{p.nome}</td><td className="p-2.5">{p.plano}</td><td className="p-2.5">{p.realizadas}/{p.compradas} ({p.restantes} rest.)</td><td className="p-2.5">{formatarDataBR(p.validadeAte)}</td></tr>)}</tbody></table></div>
+        <div className="bg-white rounded-xl border overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead><tr className="bg-slate-100 border-b"><th className="p-2.5">Cliente</th><th className="p-2.5">Plano</th><th className="p-2.5">Sessões</th><th className="p-2.5">Validade</th></tr></thead>
+            <tbody>{planosAtivos.map((p) => <tr key={p.id} className="border-b"><td className="p-2.5 font-semibold">{p.nome}</td><td className="p-2.5">{p.plano}</td><td className="p-2.5">{p.realizadas}/{p.compradas} ({p.restantes} rest.)</td><td className="p-2.5">{formatarDataBR(p.validadeAte)}</td></tr>)}</tbody>
+          </table>
+        </div>
       )}
     </div>
   );
@@ -1063,7 +1230,7 @@ export default function App() {
     if (!user || modoCliente || modoContratoId) return;
     const unsubC = onSnapshot(query(collection(db, "clientes"), orderBy("criadoEm", "desc")), (s) => setClientes(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     const unsubP = onSnapshot(query(collection(db, "pacotes"), orderBy("criadoEm", "desc")), (s) => setPacotes(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
-    const unsubA = onSnapshot(query(collection(db, "atendentes"), orderBy("criadoEm", "desc")), (s) => setAtendentes(s.docs.map((d) => ({ id: d.id, ...d.data() }))) );
+    const unsubA = onSnapshot(query(collection(db, "atendentes"), orderBy("criadoEm", "desc")), (s) => setAtendentes(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     const unsubX = onSnapshot(query(collection(db, "caixa"), orderBy("criadoEm", "desc")), (s) => setMovimentacoesCaixa(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     const unsubM = onSnapshot(query(collection(db, "maquinas"), orderBy("mes", "desc")), (s) => setRegistrosMaquinas(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     return () => { unsubC(); unsubP(); unsubA(); unsubX(); unsubM(); };
@@ -1211,4 +1378,3 @@ export default function App() {
     </div>
   );
 }
-
