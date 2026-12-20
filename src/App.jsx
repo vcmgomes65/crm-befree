@@ -62,18 +62,7 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
-
-const ASSINATURA_EMPRESA_SVG =
-  "data:image/svg+xml;utf8," +
-  encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="110" viewBox="0 0 420 110">
-      <rect width="420" height="110" fill="#ffffff"/>
-      <path d="M22 72 C42 24, 58 22, 68 74 C76 48, 92 46, 106 66 C126 30, 152 34, 174 68 C196 50, 224 54, 250 66 C280 34, 318 42, 355 62" fill="none" stroke="#0f172a" stroke-width="3" stroke-linecap="round"/>
-      <path d="M24 88 L392 84" fill="none" stroke="#0f766e" stroke-width="1.5" stroke-dasharray="4 3"/>
-      <text x="210" y="103" font-size="11" text-anchor="middle" fill="#334155" font-family="Arial, sans-serif">Victor Manuel da Silva Gomes • BEFREE DEPILAÇÃO A LASER LTDA</text>
-    </svg>`
-  );
-
+const ASSINATURA_EMPRESA_SVG = "/assinatura-befree.png";
 const COMO_CONHECEU = [
   "Vitrine da Loja", "Indicação", "Facebook", "Google",
   "Outdoor", "Parceria", "Panfleto", "Instagram",
