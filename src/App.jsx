@@ -44,6 +44,9 @@ import {
   BarChart3,
   Wallet,
   UserCog,
+  Lock,
+  CalendarPlus,
+  Cpu,
 } from "lucide-react";
 
 // ==========================================
@@ -258,6 +261,49 @@ function formatarBRL(val) {
     style: "currency",
     currency: "BRL",
   });
+}
+
+function isPlanoExpirado(validadeAte) {
+  if (!validadeAte) return false;
+  const hojeIso = new Date().toISOString().split("T")[0];
+  return validadeAte < hojeIso;
+}
+
+function formatarDataBR(iso) {
+  if (!iso) return "-";
+  const partes = iso.split("-");
+  if (partes.length !== 3) return iso;
+  return `${partes[2]}/${partes[1]}/${partes[0]}`;
+}
+
+function somarDiasBase(dataBaseIso, dias) {
+  const hojeIso = new Date().toISOString().split("T")[0];
+  const baseStr = dataBaseIso && dataBaseIso >= hojeIso ? dataBaseIso : hojeIso;
+  const [ano, mes, dia] = baseStr.split("-").map(Number);
+  const dt = new Date(ano, mes - 1, dia);
+  dt.setDate(dt.getDate() + dias);
+  return dt.toISOString().split("T")[0];
+}
+
+// Ação reutilizável: padrão de 30 dias, editável para qualquer quantidade de dias
+async function prolongarValidadeNoFirebase(clienteId, nomeCliente, validadeAtual) {
+  const entrada = window.prompt(
+    `Prolongar validade do pacote de ${nomeCliente || "cliente"}.\nValidade atual: ${formatarDataBR(validadeAtual)}\n\nQuantos dias deseja prolongar? (padrão: 30 dias)`,
+    "30"
+  );
+  if (!entrada) return null;
+  const dias = parseInt(entrada.trim(), 10);
+  if (isNaN(dias) || dias <= 0) {
+    alert("Informe um número válido de dias (ex.: 30, 45, 60).");
+    return null;
+  }
+  const novaData = somarDiasBase(validadeAtual, dias);
+  await updateDoc(doc(db, "clientes", clienteId), {
+    "contrato.validadeAte": novaData,
+    atualizadoEm: serverTimestamp(),
+  });
+  alert(`Validade prolongada em +${dias} dias! Nova data: ${formatarDataBR(novaData)}.`);
+  return novaData;
 }
 
 // ==========================================
@@ -700,6 +746,217 @@ function BotaoImportarPacotes({ clientesExistentes }) {
 }
 
 // ==========================================
+// VIEW: MÁQUINAS (SALA 1 E SALA 2 - PULSOS FIM DO MÊS)
+// ==========================================
+function ViewMaquinas({ registrosMaquinas = [] }) {
+  const mesAtual = new Date().toISOString().slice(0, 7);
+  const [mes, setMes] = useState(mesAtual);
+  const [pulsosSala1, setPulsosSala1] = useState("");
+  const [pulsosSala2, setPulsosSala2] = useState("");
+  const [observacao, setObservacao] = useState("");
+  const [salvando, setSalvando] = useState(false);
+
+  const registrosOrdenados = useMemo(
+    () =>
+      [...registrosMaquinas].sort((a, b) =>
+        (b.mes || "").localeCompare(a.mes || "")
+      ),
+    [registrosMaquinas]
+  );
+
+  const salvarLeitura = async (e) => {
+    e.preventDefault();
+    if (!mes || (pulsosSala1 === "" && pulsosSala2 === "")) return;
+    setSalvando(true);
+    try {
+      const existente = registrosMaquinas.find((r) => r.mes === mes);
+      const payload = {
+        mes,
+        pulsosSala1: Number(pulsosSala1) || 0,
+        pulsosSala2: Number(pulsosSala2) || 0,
+        observacao: observacao.trim(),
+        atualizadoEm: serverTimestamp(),
+      };
+      if (existente) {
+        await updateDoc(doc(db, "maquinas", existente.id), payload);
+      } else {
+        await addDoc(collection(db, "maquinas"), {
+          ...payload,
+          criadoEm: serverTimestamp(),
+        });
+      }
+      setPulsosSala1("");
+      setPulsosSala2("");
+      setObservacao("");
+      alert(`Leitura das máquinas de ${mes} salva com sucesso!`);
+    } catch (err) {
+      alert("Erro ao salvar leitura: " + err.message);
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <form
+        onSubmit={salvarLeitura}
+        className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4 shadow-sm"
+      >
+        <div>
+          <h2 className="text-base font-bold text-teal-800">
+            Registro Mensal de Pulsos das Máquinas
+          </h2>
+          <p className="text-xs text-slate-500">
+            Informe no fim do mês a quantidade total de pulsos marcada no visor de cada máquina.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+              Mês de Referência *
+            </label>
+            <input
+              type="month"
+              required
+              value={mes}
+              onChange={(e) => setMes(e.target.value)}
+              className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+              Máquina Sala 1 (pulsos) *
+            </label>
+            <input
+              type="number"
+              min="0"
+              required
+              placeholder="Ex.: 150240"
+              value={pulsosSala1}
+              onChange={(e) => setPulsosSala1(e.target.value)}
+              className="w-full border border-teal-300 bg-teal-50/40 rounded-lg px-3 py-2 text-xs outline-none font-semibold"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+              Máquina Sala 2 (pulsos) *
+            </label>
+            <input
+              type="number"
+              min="0"
+              required
+              placeholder="Ex.: 98450"
+              value={pulsosSala2}
+              onChange={(e) => setPulsosSala2(e.target.value)}
+              className="w-full border border-amber-300 bg-amber-50/40 rounded-lg px-3 py-2 text-xs outline-none font-semibold"
+            />
+          </div>
+
+          <div className="sm:col-span-3">
+            <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+              Observação (opcional)
+            </label>
+            <input
+              type="text"
+              placeholder="Ex.: Troca de lâmpada, manutenção, etc."
+              value={observacao}
+              onChange={(e) => setObservacao(e.target.value)}
+              className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs outline-none"
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={salvando || !mes}
+            className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 disabled:opacity-50"
+          >
+            <Save className="w-4 h-4" />
+            {salvando ? "Salvando..." : "Salvar Leitura do Mês"}
+          </button>
+        </div>
+      </form>
+
+      <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-sm">
+        <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+          <h3 className="text-xs font-bold text-slate-700 uppercase">
+            Histórico Mensal de Pulsos
+          </h3>
+        </div>
+        <table className="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr className="bg-slate-100 text-slate-600 border-b border-slate-200">
+              <th className="py-2.5 px-3">Mês</th>
+              <th className="py-2.5 px-3 text-right">Máquina Sala 1</th>
+              <th className="py-2.5 px-3 text-right">Gasto Sala 1</th>
+              <th className="py-2.5 px-3 text-right">Máquina Sala 2</th>
+              <th className="py-2.5 px-3 text-right">Gasto Sala 2</th>
+              <th className="py-2.5 px-3">Observação</th>
+              <th className="py-2.5 px-3 text-right">Ação</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {registrosOrdenados.length === 0 ? (
+              <tr>
+                <td colSpan="7" className="py-8 text-center text-slate-400">
+                  Nenhuma leitura de máquina registrada ainda.
+                </td>
+              </tr>
+            ) : (
+              registrosOrdenados.map((r, idx) => {
+                const anterior = registrosOrdenados[idx + 1];
+                const gasto1 = anterior
+                  ? (Number(r.pulsosSala1) || 0) - (Number(anterior.pulsosSala1) || 0)
+                  : null;
+                const gasto2 = anterior
+                  ? (Number(r.pulsosSala2) || 0) - (Number(anterior.pulsosSala2) || 0)
+                  : null;
+                return (
+                  <tr key={r.id}>
+                    <td className="py-2.5 px-3 font-bold text-slate-800">{r.mes}</td>
+                    <td className="py-2.5 px-3 text-right font-semibold text-teal-800">
+                      {Number(r.pulsosSala1 || 0).toLocaleString("pt-BR")}
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-slate-600">
+                      {gasto1 !== null ? gasto1.toLocaleString("pt-BR") : "-"}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-semibold text-amber-800">
+                      {Number(r.pulsosSala2 || 0).toLocaleString("pt-BR")}
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-slate-600">
+                      {gasto2 !== null ? gasto2.toLocaleString("pt-BR") : "-"}
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-500 italic">
+                      {r.observacao || "-"}
+                    </td>
+                    <td className="py-2.5 px-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          window.confirm(`Excluir leitura de ${r.mes}?`) &&
+                          deleteDoc(doc(db, "maquinas", r.id))
+                        }
+                        className="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ==========================================
 // ABA: FICHA COMPLETA DO CLIENTE (RESUMO)
 // ==========================================
 function AbaFichaCompleta({ dados, todosClientes = [], onAbrirAba }) {
@@ -729,9 +986,12 @@ function AbaFichaCompleta({ dados, todosClientes = [], onAbrirAba }) {
         const sessoes = Array.isArray(c.sessoesRealizadas) ? c.sessoesRealizadas : [];
         return {
           id: c.id || "atual",
+          nome: c.nome || dados.nome,
           plano: ct.plano || "Pacote sem nome",
           servicos: ct.servicos || "-",
           dataContrato: ct.dataContrato || "",
+          validadeAte: ct.validadeAte || "",
+          expirado: isPlanoExpirado(ct.validadeAte),
           assinado: Boolean(ct.assinaturaContrato),
           clienteNovo: ct.clienteNovo !== false,
           formaPagamento: ct.formaPagamento || "-",
@@ -777,7 +1037,7 @@ function AbaFichaCompleta({ dados, todosClientes = [], onAbrirAba }) {
           <p><strong className="text-slate-500">CPF:</strong> {dados.cpf || "-"}</p>
           <p><strong className="text-slate-500">Celular:</strong> {dados.celular || "-"}</p>
           <p><strong className="text-slate-500">E-mail:</strong> {dados.email || "-"}</p>
-          <p><strong className="text-slate-500">Nascimento:</strong> {dados.dataNasc ? dados.dataNasc.split("-").reverse().join("/") : "-"}</p>
+          <p><strong className="text-slate-500">Nascimento:</strong> {formatarDataBR(dados.dataNasc)}</p>
           <p><strong className="text-slate-500">Profissão:</strong> {dados.profissao || "-"}</p>
           <p className="sm:col-span-2">
             <strong className="text-slate-500">Endereço:</strong>{" "}
@@ -815,13 +1075,23 @@ function AbaFichaCompleta({ dados, todosClientes = [], onAbrirAba }) {
         ) : (
           <div className="space-y-3">
             {contratosDoCliente.map((ct, idx) => (
-              <div key={`${ct.id}-${idx}`} className="border border-slate-200 rounded-xl p-3 bg-slate-50/70 space-y-2 text-xs">
+              <div
+                key={`${ct.id}-${idx}`}
+                className={`border rounded-xl p-3 space-y-2 text-xs ${
+                  ct.expirado ? "border-rose-300 bg-rose-50/70" : "border-slate-200 bg-slate-50/70"
+                }`}
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="font-bold text-slate-800 text-sm">{ct.plano}</p>
                     <p className="text-slate-600">{ct.servicos}</p>
                   </div>
-                  <div className="flex gap-1.5">
+                  <div className="flex flex-wrap gap-1.5">
+                    {ct.expirado && (
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-600 text-white flex items-center gap-1">
+                        <Lock className="w-3 h-3" /> Vencido
+                      </span>
+                    )}
                     <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${ct.assinado ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-amber-50 text-amber-800 border-amber-200"}`}>
                       {ct.assinado ? "Assinado ✓" : "Pendente"}
                     </span>
@@ -832,8 +1102,10 @@ function AbaFichaCompleta({ dados, todosClientes = [], onAbrirAba }) {
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-slate-200/70">
                   <div>
-                    <p className="text-[10px] text-slate-500">Data</p>
-                    <p className="font-semibold text-slate-700">{ct.dataContrato ? ct.dataContrato.split("-").reverse().join("/") : "-"}</p>
+                    <p className="text-[10px] text-slate-500">Validade</p>
+                    <p className={`font-semibold ${ct.expirado ? "text-rose-700" : "text-slate-700"}`}>
+                      {formatarDataBR(ct.validadeAte)}
+                    </p>
                   </div>
                   <div>
                     <p className="text-[10px] text-slate-500">Valor Pago</p>
@@ -848,6 +1120,17 @@ function AbaFichaCompleta({ dados, todosClientes = [], onAbrirAba }) {
                     <p className="font-bold text-slate-800">{ct.realizadas}/{ct.numSessoes} <span className="text-teal-700">({ct.restantes} rest.)</span></p>
                   </div>
                 </div>
+                {ct.id !== "atual" && (
+                  <div className="flex justify-end pt-1">
+                    <button
+                      type="button"
+                      onClick={() => prolongarValidadeNoFirebase(ct.id, ct.nome, ct.validadeAte)}
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 font-semibold hover:bg-amber-200"
+                    >
+                      <CalendarPlus className="w-3.5 h-3.5" /> Prolongar Validade
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -1238,7 +1521,7 @@ function AbaContrato({ dados, setDados, onSave, salvando, pacotes = [] }) {
         <p><strong>CONTRATANTE:</strong> {dados.nome || "________________"} — <strong>CPF:</strong> {dados.cpf || "________________"}<br /><strong>Endereço:</strong> {dados.endereco || "________________"} — <strong>Cidade:</strong> {dados.cidade || "Mamanguape"}<br /><strong>Telefone/WhatsApp:</strong> {dados.celular || "________________"} — <strong>E-mail:</strong> {dados.email || "________________"}</p>
         <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1">
           <p className="font-bold text-center uppercase text-[11px] mb-1">Quadro-Resumo da Contratação</p>
-          <p><strong>Plano:</strong> {contrato.plano || "-"} | <strong>Validade até:</strong> {contrato.validadeAte || "-"}</p>
+          <p><strong>Plano:</strong> {contrato.plano || "-"} | <strong>Validade até:</strong> {formatarDataBR(contrato.validadeAte)}</p>
           <p><strong>Serviços:</strong> {contrato.servicos || "-"}</p>
           <p><strong>Nº de sessões:</strong> {numSessoes} | <strong>Unitário:</strong> {formatarBRL(valorUnitario)} | <strong>Desconto:</strong> {formatarBRL(desconto)}</p>
           <p><strong>Total:</strong> {formatarBRL(totalFinal)} | <strong>Pagamento:</strong> {contrato.formaPagamento} ({parcelas}x de {formatarBRL(valorParcela)})</p>
@@ -1341,10 +1624,14 @@ function AbaSessoes({ dados, todosClientes = [] }) {
           compradas > 0
             ? Math.min(100, Math.round((realizadas / compradas) * 100))
             : 0;
+        const validadeAte = c.contrato?.validadeAte || "";
         return {
           id: c.id || "atual",
+          nome: c.nome || dados.nome,
           plano: c.contrato?.plano || "Pacote sem nome",
           servicos: c.contrato?.servicos || "-",
+          validadeAte,
+          expirado: isPlanoExpirado(validadeAte),
           compradas,
           realizadas,
           restantes,
@@ -1366,11 +1653,27 @@ function AbaSessoes({ dados, todosClientes = [] }) {
       {pacotesDoCliente.map((p, idx) => (
         <div
           key={`${p.id}-${idx}`}
-          className="bg-white rounded-xl border border-slate-200 p-4 space-y-3"
+          className={`bg-white rounded-xl border p-4 space-y-3 ${
+            p.expirado ? "border-rose-300" : "border-slate-200"
+          }`}
         >
-          <div className="border-b border-slate-100 pb-2">
-            <h3 className="text-sm font-bold text-teal-800">{p.plano}</h3>
-            <p className="text-xs text-slate-500">{p.servicos}</p>
+          <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-2">
+            <div>
+              <h3 className="text-sm font-bold text-teal-800">{p.plano}</h3>
+              <p className="text-xs text-slate-500">{p.servicos}</p>
+              <p className={`text-[11px] font-semibold mt-0.5 ${p.expirado ? "text-rose-600" : "text-slate-600"}`}>
+                Validade: {formatarDataBR(p.validadeAte)} {p.expirado ? "(VENCIDO — BLOQUEADO)" : ""}
+              </p>
+            </div>
+            {p.id !== "atual" && (
+              <button
+                type="button"
+                onClick={() => prolongarValidadeNoFirebase(p.id, p.nome, p.validadeAte)}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 text-xs font-semibold hover:bg-amber-200"
+              >
+                <CalendarPlus className="w-3.5 h-3.5" /> Prolongar Validade
+              </button>
+            )}
           </div>
 
           <div className="grid grid-cols-3 gap-3">
@@ -1409,7 +1712,7 @@ function AbaSessoes({ dados, todosClientes = [] }) {
 }
 
 // ==========================================
-// VIEW: REGISTRAR SESSÕES FEITAS
+// VIEW: REGISTRAR SESSÕES FEITAS (COM BLOQUEIO DE VALIDADE)
 // ==========================================
 function ViewRegistrarSessoes({ clientes, atendentes }) {
   const [clienteId, setClienteId] = useState("");
@@ -1436,6 +1739,8 @@ function ViewRegistrarSessoes({ clientes, atendentes }) {
   }, [clientes, buscaCli]);
 
   const clienteSelecionado = clientes.find((c) => c.id === clienteId);
+  const validadeAtual = clienteSelecionado?.contrato?.validadeAte || "";
+  const planoBloqueado = Boolean(clienteSelecionado) && isPlanoExpirado(validadeAtual);
 
   const selecionarCliente = (id) => {
     setClienteId(id);
@@ -1446,6 +1751,12 @@ function ViewRegistrarSessoes({ clientes, atendentes }) {
   const darBaixa = async (e) => {
     e.preventDefault();
     if (!clienteSelecionado || !data) return;
+    if (isPlanoExpirado(clienteSelecionado.contrato?.validadeAte)) {
+      alert(
+        "Pacote vencido! A validade deste plano expirou. A gerente precisa prolongar a validade para liberar novas sessões."
+      );
+      return;
+    }
     setSalvando(true);
     try {
       const realizadas = Array.isArray(clienteSelecionado.sessoesRealizadas)
@@ -1517,14 +1828,44 @@ function ViewRegistrarSessoes({ clientes, atendentes }) {
                 const feitas = Array.isArray(c.sessoesRealizadas)
                   ? c.sessoesRealizadas.length
                   : 0;
+                const vencido = isPlanoExpirado(c.contrato?.validadeAte);
                 return (
                   <option key={c.id} value={c.id}>
+                    {vencido ? "[VENCIDO] " : ""}
                     {c.nome} — {c.contrato?.plano || "Sem pacote"} ({feitas}/{compradas})
                   </option>
                 );
               })}
             </select>
           </div>
+
+          {planoBloqueado && (
+            <div className="sm:col-span-2 bg-rose-50 border border-rose-300 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3 text-rose-900">
+              <div className="flex items-start gap-2.5 text-xs">
+                <Lock className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold">Pacote Vencido — Cliente Trancado</p>
+                  <p>
+                    A validade deste plano expirou em{" "}
+                    <strong>{formatarDataBR(validadeAtual)}</strong>. Não é possível registrar novas sessões até a gerente prolongar a validade.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  prolongarValidadeNoFirebase(
+                    clienteSelecionado.id,
+                    clienteSelecionado.nome,
+                    validadeAtual
+                  )
+                }
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold hover:bg-amber-600 shrink-0 shadow-sm"
+              >
+                <CalendarPlus className="w-4 h-4" /> Prolongar Validade (Gerente)
+              </button>
+            </div>
+          )}
 
           <div>
             <label className="block text-[11px] font-semibold text-slate-500 mb-1">
@@ -1625,20 +1966,35 @@ function ViewRegistrarSessoes({ clientes, atendentes }) {
         <div className="flex justify-end">
           <button
             type="submit"
-            disabled={salvando || !clienteId}
-            className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 disabled:opacity-50"
+            disabled={salvando || !clienteId || planoBloqueado}
+            className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Save className="w-4 h-4" />
-            {salvando ? "Registrando..." : "Dar Baixa na Sessão"}
+            {planoBloqueado ? <Lock className="w-4 h-4" /> : <Save className="w-4 h-4" />}
+            {planoBloqueado
+              ? "Bloqueado (Validade Expirada)"
+              : salvando
+              ? "Registrando..."
+              : "Dar Baixa na Sessão"}
           </button>
         </div>
       </form>
 
       {clienteSelecionado && (
         <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2 shadow-sm">
-          <h3 className="text-xs font-bold text-slate-700 uppercase">
-            Últimas sessões de {clienteSelecionado.nome}
-          </h3>
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-bold text-slate-700 uppercase">
+              Últimas sessões de {clienteSelecionado.nome}
+            </h3>
+            {validadeAtual && (
+              <span
+                className={`text-[11px] font-semibold ${
+                  planoBloqueado ? "text-rose-600" : "text-teal-700"
+                }`}
+              >
+                Validade: {formatarDataBR(validadeAtual)}
+              </span>
+            )}
+          </div>
           {(clienteSelecionado.sessoesRealizadas || []).length === 0 ? (
             <p className="text-xs text-slate-400">Nenhuma sessão registrada ainda.</p>
           ) : (
@@ -1805,7 +2161,6 @@ function ViewAgenda({ clientes, atendentes }) {
 
   return (
     <div className="space-y-5">
-      {/* Formulário de Novo Agendamento */}
       <form
         onSubmit={criarAgendamento}
         className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3 shadow-sm"
@@ -1989,7 +2344,6 @@ function ViewAgenda({ clientes, atendentes }) {
         </div>
       </form>
 
-      {/* Legenda de Cores por Situação */}
       <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
         {Object.entries(STATUS_AGENDAMENTO_CORES).map(([st, cls]) => (
           <span key={st} className={`px-2.5 py-1 rounded-full border ${cls}`}>
@@ -1998,7 +2352,6 @@ function ViewAgenda({ clientes, atendentes }) {
         ))}
       </div>
 
-      {/* Barra de Navegação Dia / Mês */}
       <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-1 bg-slate-100 p-1 rounded-lg">
           <button
@@ -2065,7 +2418,6 @@ function ViewAgenda({ clientes, atendentes }) {
         )}
       </div>
 
-      {/* VISÃO DIÁRIA EM 4 COLUNAS */}
       {modoVisao === "dia" && (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
           <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
@@ -2215,7 +2567,6 @@ function ViewAgenda({ clientes, atendentes }) {
         </div>
       )}
 
-      {/* VISÃO MENSAL COM DOMINGOS ASSINALADOS */}
       {modoVisao === "mes" && (
         <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 shadow-sm space-y-2">
           <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-bold">
@@ -2582,7 +2933,7 @@ function ViewCaixa({ movimentacoes = [] }) {
 // VIEW: CENTRAL DE RELATÓRIOS
 // ==========================================
 function ViewRelatorios({ clientes, atendentes = [] }) {
-  const [subAba, setSubAba] = useState("contratos");
+  const [subAba, setSubAba] = useState("ativos"); // "ativos" | "contratos" | "pulsos" | "novos"
   const mesAtual = new Date().toISOString().slice(0, 7);
   const [mesSelecionado, setMesSelecionado] = useState(mesAtual);
   const [tipoFiltro, setTipoFiltro] = useState("mes");
@@ -2591,6 +2942,43 @@ function ViewRelatorios({ clientes, atendentes = [] }) {
   const [filtroTecnica, setFiltroTecnica] = useState("Todas");
 
   const soDigitos = (str) => (str || "").replace(/\D/g, "");
+
+  // Clientes com Planos Ativos (não vencidos e com sessões > 0 restantes)
+  const planosAtivos = useMemo(() => {
+    return clientes
+      .map((c) => {
+        const ct = c.contrato || {};
+        const compradas = Number(ct.numSessoes) || 0;
+        const realizadas = Array.isArray(c.sessoesRealizadas) ? c.sessoesRealizadas.length : 0;
+        const restantes = Math.max(0, compradas - realizadas);
+        const validadeAte = ct.validadeAte || "";
+        const expirado = isPlanoExpirado(validadeAte);
+        return {
+          id: c.id,
+          nome: c.nome || "Sem nome",
+          celular: c.celular || "-",
+          plano: ct.plano || "Pacote sem nome",
+          compradas,
+          realizadas,
+          restantes,
+          validadeAte,
+          expirado,
+        };
+      })
+      .filter((i) => i.compradas > 0 && i.restantes > 0 && !i.expirado)
+      .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  }, [clientes]);
+
+  const totaisAtivos = useMemo(() => {
+    return planosAtivos.reduce(
+      (acc, i) => ({
+        compradas: acc.compradas + i.compradas,
+        realizadas: acc.realizadas + i.realizadas,
+        restantes: acc.restantes + i.restantes,
+      }),
+      { compradas: 0, realizadas: 0, restantes: 0 }
+    );
+  }, [planosAtivos]);
 
   const contratosFiltrados = useMemo(() => {
     return clientes
@@ -2716,6 +3104,9 @@ function ViewRelatorios({ clientes, atendentes = [] }) {
     <div className="space-y-5">
       <div className="bg-white rounded-2xl border border-slate-200 p-2 flex flex-wrap items-center justify-between gap-2 shadow-sm">
         <div className="flex flex-wrap gap-1.5">
+          <button type="button" onClick={() => setSubAba("ativos")} className={`px-4 py-2 rounded-xl text-xs font-bold transition ${subAba === "ativos" ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}>
+            Planos Ativos ({planosAtivos.length})
+          </button>
           <button type="button" onClick={() => setSubAba("contratos")} className={`px-4 py-2 rounded-xl text-xs font-bold transition ${subAba === "contratos" ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}>
             Contratos Assinados
           </button>
@@ -2731,50 +3122,142 @@ function ViewRelatorios({ clientes, atendentes = [] }) {
         </button>
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-wrap items-end gap-3">
-          {subAba === "contratos" && (
-            <div className="flex gap-1 bg-slate-100 p-1 rounded-lg">
-              <button type="button" onClick={() => setTipoFiltro("mes")} className={`px-3 py-1 rounded-md text-xs font-semibold ${tipoFiltro === "mes" ? "bg-white text-teal-800 shadow-sm" : "text-slate-600"}`}>Mês</button>
-              <button type="button" onClick={() => setTipoFiltro("periodo")} className={`px-3 py-1 rounded-md text-xs font-semibold ${tipoFiltro === "periodo" ? "bg-white text-teal-800 shadow-sm" : "text-slate-600"}`}>Datas</button>
-            </div>
-          )}
+      {subAba !== "ativos" && (
+        <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-end justify-between gap-3">
+          <div className="flex flex-wrap items-end gap-3">
+            {subAba === "contratos" && (
+              <div className="flex gap-1 bg-slate-100 p-1 rounded-lg">
+                <button type="button" onClick={() => setTipoFiltro("mes")} className={`px-3 py-1 rounded-md text-xs font-semibold ${tipoFiltro === "mes" ? "bg-white text-teal-800 shadow-sm" : "text-slate-600"}`}>Mês</button>
+                <button type="button" onClick={() => setTipoFiltro("periodo")} className={`px-3 py-1 rounded-md text-xs font-semibold ${tipoFiltro === "periodo" ? "bg-white text-teal-800 shadow-sm" : "text-slate-600"}`}>Datas</button>
+              </div>
+            )}
 
-          {subAba === "contratos" && tipoFiltro === "periodo" ? (
-            <>
-              <div><label className="block text-[11px] font-semibold text-slate-500 mb-1">Início</label><input type="date" value={dataInicio} onChange={(e) => setDataInicio(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs" /></div>
-              <div><label className="block text-[11px] font-semibold text-slate-500 mb-1">Fim</label><input type="date" value={dataFim} onChange={(e) => setDataFim(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs" /></div>
-            </>
-          ) : (
-            <div><label className="block text-[11px] font-semibold text-slate-500 mb-1">Mês</label><input type="month" value={mesSelecionado} onChange={(e) => setMesSelecionado(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs" /></div>
-          )}
+            {subAba === "contratos" && tipoFiltro === "periodo" ? (
+              <>
+                <div><label className="block text-[11px] font-semibold text-slate-500 mb-1">Início</label><input type="date" value={dataInicio} onChange={(e) => setDataInicio(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs" /></div>
+                <div><label className="block text-[11px] font-semibold text-slate-500 mb-1">Fim</label><input type="date" value={dataFim} onChange={(e) => setDataFim(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs" /></div>
+              </>
+            ) : (
+              <div><label className="block text-[11px] font-semibold text-slate-500 mb-1">Mês</label><input type="month" value={mesSelecionado} onChange={(e) => setMesSelecionado(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs" /></div>
+            )}
 
-          {subAba === "pulsos" && (
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-500 mb-1">Técnica</label>
-              <select value={filtroTecnica} onChange={(e) => setFiltroTecnica(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs">
-                {tecnicasUnicas.map((t) => (<option key={t} value={t}>{t}</option>))}
-              </select>
-            </div>
-          )}
+            {subAba === "pulsos" && (
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">Técnica</label>
+                <select value={filtroTecnica} onChange={(e) => setFiltroTecnica(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs">
+                  {tecnicasUnicas.map((t) => (<option key={t} value={t}>{t}</option>))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (subAba === "contratos") {
+                exportarCSV(["Data", "Nome", "Valor Bruto", "Desconto", "Valor Pago", "Pagamento"], contratosFiltrados.map((i) => [i.dataContrato, `"${i.nome}"`, i.valorBruto.toFixed(2).replace(".", ","), i.desconto.toFixed(2).replace(".", ","), i.valorPago.toFixed(2).replace(".", ","), `"${i.formaPagamento}"`]), `contratos-${mesSelecionado}.csv`);
+              } else if (subAba === "pulsos") {
+                exportarCSV(["Data", "Cliente", "Area", "Pulsos", "Tecnica"], sessoesFiltradas.map((s) => [s.data, `"${s.cliente}"`, `"${s.regiao}"`, s.pulsos, `"${s.profissional}"`]), `pulsos-${mesSelecionado}.csv`);
+              } else {
+                exportarCSV(["Data", "Nome", "Plano", "Valor Bruto", "Desconto", "Valor Pago", "Pagamento"], novosClientes.map((i) => [i.dataContrato, `"${i.nome}"`, `"${i.plano}"`, i.valorBruto.toFixed(2).replace(".", ","), i.desconto.toFixed(2).replace(".", ","), i.valorPago.toFixed(2).replace(".", ","), `"${i.formaPagamento}"`]), `novos-clientes-${mesSelecionado}.csv`);
+              }
+            }}
+            className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+          >
+            Exportar Excel (CSV)
+          </button>
         </div>
+      )}
 
-        <button
-          type="button"
-          onClick={() => {
-            if (subAba === "contratos") {
-              exportarCSV(["Data", "Nome", "Valor Bruto", "Desconto", "Valor Pago", "Pagamento"], contratosFiltrados.map((i) => [i.dataContrato, `"${i.nome}"`, i.valorBruto.toFixed(2).replace(".", ","), i.desconto.toFixed(2).replace(".", ","), i.valorPago.toFixed(2).replace(".", ","), `"${i.formaPagamento}"`]), `contratos-${mesSelecionado}.csv`);
-            } else if (subAba === "pulsos") {
-              exportarCSV(["Data", "Cliente", "Area", "Pulsos", "Tecnica"], sessoesFiltradas.map((s) => [s.data, `"${s.cliente}"`, `"${s.regiao}"`, s.pulsos, `"${s.profissional}"`]), `pulsos-${mesSelecionado}.csv`);
-            } else {
-              exportarCSV(["Data", "Nome", "Plano", "Valor Bruto", "Desconto", "Valor Pago", "Pagamento"], novosClientes.map((i) => [i.dataContrato, `"${i.nome}"`, `"${i.plano}"`, i.valorBruto.toFixed(2).replace(".", ","), i.desconto.toFixed(2).replace(".", ","), i.valorPago.toFixed(2).replace(".", ","), `"${i.formaPagamento}"`]), `novos-clientes-${mesSelecionado}.csv`);
-            }
-          }}
-          className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
-        >
-          Exportar Excel (CSV)
-        </button>
-      </div>
+      {/* SUB-ABA: PLANOS ATIVOS */}
+      {subAba === "ativos" && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="bg-white rounded-xl border border-slate-200 p-3.5 text-center">
+              <p className="text-[11px] text-slate-500">Planos Ativos</p>
+              <p className="text-xl font-bold text-slate-800">{planosAtivos.length}</p>
+            </div>
+            <div className="bg-white rounded-xl border border-slate-200 p-3.5 text-center">
+              <p className="text-[11px] text-slate-500">Total Compradas</p>
+              <p className="text-xl font-bold text-slate-800">{totaisAtivos.compradas}</p>
+            </div>
+            <div className="bg-white rounded-xl border border-slate-200 p-3.5 text-center">
+              <p className="text-[11px] text-slate-500">Total Realizadas</p>
+              <p className="text-xl font-bold text-teal-700">{totaisAtivos.realizadas}</p>
+            </div>
+            <div className="bg-teal-50 rounded-xl border border-teal-200 p-3.5 text-center">
+              <p className="text-[11px] text-teal-800 font-semibold">Total Restantes</p>
+              <p className="text-xl font-bold text-teal-900">{totaisAtivos.restantes}</p>
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() =>
+                exportarCSV(
+                  ["Cliente", "Celular", "Plano", "Compradas", "Realizadas", "Restantes", "Validade"],
+                  planosAtivos.map((p) => [
+                    `"${p.nome}"`,
+                    `"${p.celular}"`,
+                    `"${p.plano}"`,
+                    p.compradas,
+                    p.realizadas,
+                    p.restantes,
+                    formatarDataBR(p.validadeAte),
+                  ]),
+                  `planos-ativos-${new Date().toISOString().split("T")[0]}.csv`
+                )
+              }
+              className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+            >
+              Exportar Excel (CSV)
+            </button>
+          </div>
+
+          <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-100 text-slate-600 border-b border-slate-200">
+                  <th className="py-2.5 px-3">Cliente</th>
+                  <th className="py-2.5 px-3">Plano</th>
+                  <th className="py-2.5 px-3 text-center">Compradas</th>
+                  <th className="py-2.5 px-3 text-center">Realizadas</th>
+                  <th className="py-2.5 px-3 text-center">Restantes</th>
+                  <th className="py-2.5 px-3">Validade</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {planosAtivos.length === 0 ? (
+                  <tr>
+                    <td colSpan="6" className="py-8 text-center text-slate-400">
+                      Nenhum cliente com plano ativo encontrado.
+                    </td>
+                  </tr>
+                ) : (
+                  planosAtivos.map((p) => (
+                    <tr key={p.id}>
+                      <td className="py-2.5 px-3">
+                        <p className="font-semibold text-slate-800">{p.nome}</p>
+                        <p className="text-[11px] text-slate-500">{p.celular}</p>
+                      </td>
+                      <td className="py-2.5 px-3 text-slate-700">{p.plano}</td>
+                      <td className="py-2.5 px-3 text-center font-semibold">{p.compradas}</td>
+                      <td className="py-2.5 px-3 text-center text-teal-700 font-semibold">{p.realizadas}</td>
+                      <td className="py-2.5 px-3 text-center">
+                        <span className="px-2 py-0.5 rounded-full bg-teal-50 text-teal-900 font-bold border border-teal-200">
+                          {p.restantes}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-slate-600">{formatarDataBR(p.validadeAte)}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {subAba === "contratos" && (
         <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
@@ -2863,6 +3346,7 @@ export default function App() {
   const [pacotes, setPacotes] = useState([]);
   const [atendentes, setAtendentes] = useState([]);
   const [movimentacoesCaixa, setMovimentacoesCaixa] = useState([]);
+  const [registrosMaquinas, setRegistrosMaquinas] = useState([]);
 
   const [busca, setBusca] = useState("");
   const [filtroStatus, setFiltroStatus] = useState("Todos");
@@ -2884,7 +3368,8 @@ export default function App() {
     const unsubP = onSnapshot(query(collection(db, "pacotes"), orderBy("criadoEm", "desc")), (s) => setPacotes(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     const unsubA = onSnapshot(query(collection(db, "atendentes"), orderBy("criadoEm", "desc")), (s) => setAtendentes(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     const unsubX = onSnapshot(query(collection(db, "caixa"), orderBy("criadoEm", "desc")), (s) => setMovimentacoesCaixa(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
-    return () => { unsubC(); unsubP(); unsubA(); unsubX(); };
+    const unsubM = onSnapshot(query(collection(db, "maquinas"), orderBy("mes", "desc")), (s) => setRegistrosMaquinas(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
+    return () => { unsubC(); unsubP(); unsubA(); unsubX(); unsubM(); };
   }, [user, modoCliente]);
 
   const handleLogin = async (e) => {
@@ -3003,6 +3488,7 @@ export default function App() {
     { id: "registrar_sessoes", label: "Registrar Sessões", icon: CheckCircle2 },
     { id: "pacotes", label: "Pacotes", icon: Package },
     { id: "atendentes", label: "Atendentes", icon: UserCog },
+    { id: "maquinas", label: "Máquinas", icon: Cpu },
     { id: "caixa", label: "Caixa", icon: Wallet },
     { id: "relatorios", label: "Relatórios", icon: BarChart3 },
   ];
@@ -3052,6 +3538,7 @@ export default function App() {
         {abaAtiva === "registrar_sessoes" && <ViewRegistrarSessoes clientes={clientes} atendentes={atendentes} />}
         {abaAtiva === "pacotes" && <ViewPacotes pacotes={pacotes} />}
         {abaAtiva === "atendentes" && <ViewAtendentes atendentes={atendentes} />}
+        {abaAtiva === "maquinas" && <ViewMaquinas registrosMaquinas={registrosMaquinas} />}
         {abaAtiva === "caixa" && <ViewCaixa movimentacoes={movimentacoesCaixa} />}
         {abaAtiva === "relatorios" && <ViewRelatorios clientes={clientes} atendentes={atendentes} />}
 
@@ -3087,14 +3574,28 @@ export default function App() {
                   const contratoAssinado = Boolean(c.contrato?.assinaturaContrato);
                   const numSessoes = Number(c.contrato?.numSessoes) || 0;
                   const feitas = Array.isArray(c.sessoesRealizadas) ? c.sessoesRealizadas.length : 0;
+                  const validadeAte = c.contrato?.validadeAte || "";
+                  const expirado = isPlanoExpirado(validadeAte);
                   return (
-                    <div key={c.id} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3 hover:border-teal-300 transition">
+                    <div
+                      key={c.id}
+                      className={`bg-white rounded-2xl border p-4 shadow-sm space-y-3 transition ${
+                        expirado ? "border-rose-300" : "border-slate-200 hover:border-teal-300"
+                      }`}
+                    >
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <h3 className="font-bold text-slate-800 text-sm">{c.nome}</h3>
                           <p className="text-xs text-slate-500 mt-0.5">{c.celular} {c.cidade ? `• ${c.cidade}` : ""}</p>
                         </div>
-                        <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-teal-50 text-teal-800 border border-teal-200">{c.crmStatus || "Novo Lead"}</span>
+                        <div className="flex flex-wrap gap-1 justify-end">
+                          {expirado && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white flex items-center gap-1">
+                              <Lock className="w-3 h-3" /> Vencido
+                            </span>
+                          )}
+                          <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-teal-50 text-teal-800 border border-teal-200">{c.crmStatus || "Novo Lead"}</span>
+                        </div>
                       </div>
                       {alertas.length > 0 && (
                         <div className="bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 text-[11px] text-amber-900 flex items-center gap-1.5">
@@ -3102,13 +3603,28 @@ export default function App() {
                           <span className="truncate">{alertas.join(", ")}</span>
                         </div>
                       )}
-                      <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-100">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-1 border-t border-slate-100">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="flex items-center gap-1"><FileText className="w-3.5 h-3.5" /> {c.anamneseStatus || "Pendente"}</span>
                           {contratoAssinado && <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">Contrato ✓</span>}
                           {numSessoes > 0 && <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">{feitas}/{numSessoes} sessões</span>}
+                          {validadeAte && (
+                            <span className={`px-2 py-0.5 rounded-full font-semibold ${expirado ? "bg-rose-50 text-rose-700 border border-rose-200" : "bg-slate-100 text-slate-600"}`}>
+                              Val.: {formatarDataBR(validadeAte)}
+                            </span>
+                          )}
                         </div>
                         <div className="flex items-center gap-1.5">
+                          {expirado && (
+                            <button
+                              type="button"
+                              onClick={() => prolongarValidadeNoFirebase(c.id, c.nome, validadeAte)}
+                              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 hover:bg-amber-200 font-semibold text-[11px]"
+                              title="Prolongar validade do pacote"
+                            >
+                              <CalendarPlus className="w-3.5 h-3.5" /> Prolongar
+                            </button>
+                          )}
                           {zap && <a href={zap} target="_blank" rel="noreferrer" className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100"><MessageCircle className="w-4 h-4" /></a>}
                           <button onClick={() => abrirEdicao(c, "sessoes")} className="px-2 py-1 rounded-lg bg-slate-100 text-slate-800 hover:bg-slate-200 font-semibold text-[11px]">Sessões</button>
                           <button onClick={() => abrirEdicao(c, "contrato")} className="px-2 py-1 rounded-lg bg-teal-50 text-teal-800 hover:bg-teal-100 font-semibold text-[11px]">Contrato</button>
