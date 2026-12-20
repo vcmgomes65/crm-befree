@@ -123,26 +123,72 @@ const STATUS_AGENDAMENTO_CORES = {
   Faltou: "bg-amber-100 border-amber-400 text-amber-950",
   Cancelado: "bg-rose-100 border-rose-300 text-rose-950",
 };
-
 const CLAUSULAS_CONTRATO = [
-  ["CLÁUSULA 1 - DO OBJETO", "O presente contrato tem por objeto a prestação de serviços estéticos de depilação por luz intensa pulsada (IPL), nas regiões corporais expressamente indicadas no quadro-resumo, mediante agendamento prévio e observância dos protocolos técnicos e de segurança da CONTRATADA."],
-  ["CLÁUSULA 2 – DO PREÇO E PAGAMENTO", "O CONTRATANTE pagará o valor total indicado no quadro-resumo, na forma e parcelamento acordados. Em caso de atraso no pagamento, incidirão multa moratória de 2% (dois por cento) e juros de mora de 1% (um por cento) ao mês, sem prejuízo das medidas de cobrança cabíveis."],
-  ["CLÁUSULA 3 – DA EXECUÇÃO", "As sessões serão realizadas por profissionais habilitados, respeitando intervalos biológicos e individuais conforme a resposta da pele ao tratamento."],
-  ["CLÁUSULA 4 – DA ANAMNESE", "O CONTRATANTE declara ter respondido à ficha de anamnese com veracidade e obriga-se a informar previamente quaisquer alterações de saúde, uso de medicamentos, gravidez, bronzeamento ou exposição solar."],
-  ["CLÁUSULA 5 - DOS RESULTADOS", "A resposta à luz intensa pulsada varia conforme fatores hormonais, genéticos, fototipo e aderência ao protocolo, não havendo promessa de eliminação total ou definitiva de 100% dos pelos."],
-  ["CLÁUSULA 6 – DOS CUIDADOS", "O CONTRATANTE compromete-se a seguir todas as orientações pré e pós-sessão, incluindo evitar exposição solar direta, utilizar filtro solar, não arrancar pelos pela raiz (cera/pinça) durante o tratamento e comunicar intercorrências."],
-  ["CLÁUSULA 7 - DOS RISCOS", "Poderão ocorrer reações transitórias esperadas, como vermelhidão, ardência leve, edema perifolicular, sensibilidade ou alterações temporárias de pigmentação."],
-  ["CLÁUSULA 8 - DOS AGENDAMENTOS", "Eventuais remarcações ou cancelamentos de horário deverão ser comunicados com antecedência mínima de 24 (vinte e quatro) horas."],
-  ["CLÁUSULA 9 – DA VIGÊNCIA", "Este contrato vigora desde a sua assinatura até a conclusão das sessões contratadas ou o término do prazo de validade indicado no quadro-resumo."],
-  ["CLÁUSULA 10 - DO CANCELAMENTO", "Em caso de cancelamento antecipado, apurar-se-á o valor efetivamente pago deduzindo-se as sessões já realizadas e eventuais encargos. Havendo saldo remanescente em aberto, aplica-se multa rescisória de 30% sobre o saldo."],
-  ["CLÁUSULA 11 - DO ARREPENDIMENTO", "Quando a contratação ocorrer fora do estabelecimento comercial ou por meio eletrônico, aplica-se o prazo legal de 7 (sete) dias corridos para arrependimento, nos termos do art. 49 do Código de Defesa do Consumidor."],
-  ["CLÁUSULA 12 – DA LGPD", "Os dados pessoais e sensíveis serão tratados exclusivamente para execução deste contrato, segurança clínica, atendimento e cumprimento de obrigações legais, nos termos da Lei nº 13.709/2018."],
-  ["CLÁUSULA 13 - DO USO DE IMAGEM", "A utilização de fotografias ou vídeos para fins publicitários depende de autorização expressa, específica e apartada do CONTRATANTE."],
-  ["CLÁUSULA 14 - DAS COMUNICAÇÕES", "As comunicações referentes a agendamentos, confirmações e avisos contratuais serão válidas quando enviadas ao WhatsApp, telefone ou e-mail informados pelo CONTRATANTE."],
-  ["CLÁUSULA 15 - DAS DISPOSIÇÕES GERAIS", "Qualquer alteração comercial, prorrogação de validade ou transferência de sessões deverá ser formalizada por escrito ou registro eletrônico equivalente."],
-  ["CLÁUSULA 16 – DO FORO", "Fica assegurado o foro legalmente competente para dirimir quaisquer dúvidas oriundas deste contrato, inclusive o foro de domicílio do consumidor."],
+  [
+    "CLÁUSULA 1 - DO OBJETO",
+    "O presente contrato tem por objeto a prestação de serviços estéticos de depilação por luz intensa pulsada (IPL), nas regiões corporais expressamente indicadas no quadro-resumo deste instrumento, mediante agendamento prévio, avaliação técnica e estrita observância dos protocolos operacionais, parâmetros de segurança, normas sanitárias e orientações da CONTRATADA. A execução das sessões pressupõe a compatibilidade da pele do CONTRATANTE com o procedimento no momento do atendimento.",
+  ],
+  [
+    "CLÁUSULA 2 – DO PREÇO E PAGAMENTO",
+    "O CONTRATANTE pagará à CONTRATADA o valor total indicado no quadro-resumo, na forma, moeda, vencimentos e parcelamento livremente acordados no ato da contratação. Em caso de atraso ou inadimplemento de qualquer parcela, incidirão multa moratória irredutível de 2% (dois por cento) sobre o valor vencido, juros de mora de 1% (um por cento) ao mês calculados pro rata die, correção monetária e despesas de cobrança extrajudicial ou judicial, sem prejuízo da suspensão temporária de novas sessões até a regularização do débito.",
+  ],
+  [
+    "CLÁUSULA 3 – DA EXECUÇÃO",
+    "As sessões serão executadas exclusivamente por profissionais habilitados e treinados pela CONTRATADA, respeitando intervalos biológicos mínimos entre aplicações, respostas individuais da pele, disponibilidade da agenda e condições clínicas verificadas antes de cada sessão. A CONTRATADA poderá adiar ou interromper o disparo caso identifique risco imediato à integridade cutânea do CONTRATANTE.",
+  ],
+  [
+    "CLÁUSULA 4 – DA ANAMNESE",
+    "O CONTRATANTE declara, sob as penas da lei, que respondeu à ficha de anamnese com plena veracidade e completude, obrigando-se a comunicar previamente e por escrito (ou registro equivalente) qualquer alteração em seu estado de saúde, uso de medicamentos fotossensibilizantes, isotretinoína (Roacutan ou similares), ácidos, gravidez, lactação, bronzeamento artificial ou exposição solar recente. A omissão de informações clínicas relevantes isenta a CONTRATADA de responsabilidade por intercorrências decorrentes do fato ocultado.",
+  ],
+  [
+    "CLÁUSULA 5 - DOS RESULTADOS",
+    "A resposta biológica à depilação por luz intensa pulsada (IPL) varia de pessoa para pessoa conforme fatores hormonais, endócrinos, genéticos, fototipo, espessura, densidade e pigmentação do pelo, bem como pela assiduidade e adesão ao protocolo. As partes reconhecem que se trata de obrigação de meio e não de resultado, não havendo promessa ou garantia de eliminação total, permanente ou definitiva de 100% dos pelos.",
+  ],
+  [
+    "CLÁUSULA 6 – DOS CUIDADOS",
+    "O CONTRATANTE compromete-se a seguir rigorosamente todas as instruções pré e pós-sessão fornecidas pela equipe técnica, incluindo: (a) evitar exposição solar direta e câmaras de bronzeamento nos períodos recomendados; (b) aplicar filtro solar de amplo espectro diariamente; (c) não remover os pelos pela raiz (cera, pinça, linha ou aparelhos epiladores) durante o tratamento, utilizando apenas lâmina quando orientado; e (d) comunicar imediatamente qualquer reação adversa ou intercorrência.",
+  ],
+  [
+    "CLÁUSULA 7 - DOS RISCOS",
+    "O CONTRATANTE foi devidamente esclarecido de que, mesmo com o emprego correto da tecnologia IPL, poderão ocorrer reações transitórias esperadas ou eventuais intercorrências, tais como eritema (vermelhidão), ardência leve, calor local, edema perifolicular, sensibilidade aumentada, prurido, formação de microcrostas ou alterações temporárias de pigmentação (hipo ou hiperpigmentação), especialmente em peles bronzeadas ou sensibilizadas.",
+  ],
+  [
+    "CLÁUSULA 8 - DOS AGENDAMENTOS",
+    "Eventuais remarcações, alterações de sala ou cancelamentos de horário deverão ser comunicados com antecedência mínima de 24 (vinte e quatro) horas em relação ao horário marcado. O não comparecimento sem aviso prévio, ou a comunicação fora do prazo estipulado, poderá ensejar a cobrança de taxa de deslocamento/reserva ou o cômputo da sessão conforme a política comercial vigente da CONTRATADA.",
+  ],
+  [
+    "CLÁUSULA 9 – DA VIGÊNCIA",
+    "Este contrato entra em vigor na data de sua assinatura e permanece válido até a realização integral de todas as sessões contratadas ou até o decurso do prazo de validade fixado no quadro-resumo, prevalecendo o termo que ocorrer primeiro. Eventuais sessões não utilizadas dentro do prazo de vigência poderão ser reavaliadas para prorrogação mediante solicitação formal e critérios administrativos da CONTRATADA.",
+  ],
+  [
+    "CLÁUSULA 10 - DO CANCELAMENTO",
+    "Em caso de rescisão ou cancelamento antecipado por iniciativa do CONTRATANTE, será apurado o valor efetivamente pago deduzindo-se: (a) as sessões já realizadas, calculadas pelo valor unitário de tabela/avulso sem descontos promocionais de pacote quando aplicável; (b) eventuais taxas bancárias, de intermediação ou encargos administrativos comprovados; e (c) havendo saldo remanescente em aberto ou inadimplência vinculada ao plano, multa rescisória compensatória de 30% (trinta por cento) sobre o saldo.",
+  ],
+  [
+    "CLÁUSULA 11 - DO ARREPENDIMENTO",
+    "Quando a contratação ocorrer fora do estabelecimento comercial da CONTRATADA — especialmente por meio eletrônico, telefone ou internet —, assiste ao CONTRATANTE o direito de arrependimento no prazo legal de 7 (sete) dias corridos a contar da assinatura ou do primeiro ato de execução, nos termos do art. 49 do Código de Defesa do Consumidor, mediante manifestação formal dentro do prazo e eventual devolução/compensação de serviços já usufruídos.",
+  ],
+  [
+    "CLÁUSULA 12 – DA LGPD",
+    "Os dados pessoais, cadastrais e sensíveis de saúde coletados em razão deste contrato serão tratados pela CONTRATADA exclusivamente para a execução dos serviços, segurança clínica, registro de sessões, confirmação de horários, emissão de documentos fiscais e cumprimento de obrigações legais ou regulatórias, em estrita observância à Lei nº 13.709/2018 (Lei Geral de Proteção de Dados), assegurados os direitos de acesso, correção e informação do titular.",
+  ],
+  [
+    "CLÁUSULA 13 - DO USO DE IMAGEM",
+    "A captação e a utilização de fotografias, registros clínicos antes/depois ou vídeos do CONTRATANTE para fins institucionais, educativos ou publicitários dependem de autorização expressa, específica e apartada, não constituindo condição obrigatória para a contratação ou para a realização das sessões de depilação a laser.",
+  ],
+  [
+    "CLÁUSULA 14 - DAS COMUNICAÇÕES",
+    "As partes convencionam que todas as comunicações relativas a agendamentos, lembretes de 48 horas, avisos do dia do atendimento, alterações contratuais, notificações de vencimento e cobranças serão consideradas válidas e eficazes quando enviadas ao número de WhatsApp, telefone ou endereço de e-mail informados pelo CONTRATANTE no quadro de qualificação, incumbindo-lhe atualizar eventuais mudanças de contato.",
+  ],
+  [
+    "CLÁUSULA 15 - DAS DISPOSIÇÕES GERAIS",
+    "A eventual tolerância de qualquer das partes quanto ao descumprimento de obrigações não implicará novação, perdão, renúncia ou alteração tácita das cláusulas deste contrato. Qualquer aditamento, prorrogação de validade, transferência de titularidade ou alteração de escopo deverá ser formalizado por escrito ou por registro eletrônico inequívoco. Se qualquer disposição for reputada inválida, as demais permanecerão em pleno vigor.",
+  ],
+  [
+    "CLÁUSULA 16 – DO FORO",
+    "Para dirimir quaisquer dúvidas, omissões ou litígios decorrentes da interpretação ou execução deste contrato, fica assegurado o foro legalmente competente nos termos da legislação aplicável, inclusive o foro do domicílio do CONTRATANTE na condição de consumidor, sem prejuízo da tentativa prévia de composição amigável entre as partes.",
+  ],
 ];
-
 const soDigitos = (str) => (str || "").replace(/\D/g, "");
 const criarContratoVazio = () => ({
   plano: "", validadeAte: "", servicos: "", numSessoes: 0, valorUnitario: 0,
