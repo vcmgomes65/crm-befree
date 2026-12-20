@@ -284,6 +284,7 @@ function ContratoIntegralDocumento({
   const [leuAteFim, setLeuAteFim] = useState(
     Boolean(contrato.leuContratoIntegra || contrato.assinaturaContrato)
   );
+  const [copiadoLink, setCopiadoLink] = useState(false);
 
   const numSessoes = Number(contrato.numSessoes) || 0;
   const valorUnitario = Number(contrato.valorUnitario) || 0;
@@ -298,13 +299,36 @@ function ContratoIntegralDocumento({
     : "";
 
   const textoAssinado = [
-    `CONTRATO ASSINADO — BEFREE DEPILAÇÃO A LASER LTDA`,
+    "CONTRATO ASSINADO — BEFREE DEPILAÇÃO A LASER LTDA",
     `Contratante: ${cliente?.nome || "-"} | CPF: ${cliente?.cpf || "-"}`,
     `Plano: ${contrato.plano || "-"} | Sessões: ${numSessoes}`,
+    `Serviços: ${contrato.servicos || "-"}`,
     `Total: ${formatarBRL(totalFinal)} | Pagamento: ${contrato.formaPagamento} (${parcelas}x de ${formatarBRL(valorParcela)})`,
     `Validade: ${formatarDataBR(contrato.validadeAte)}`,
     `Assinado em: ${contrato.dataHoraAssinatura || new Date().toLocaleString("pt-BR")}`,
-  ].join("\n");
+    linkContrato ? `Link do contrato: ${linkContrato}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const clausulasCompletas = [
+    ["CLÁUSULA 1 - DO OBJETO", "O presente contrato tem por objeto a prestação de serviços estéticos de depilação por luz intensa pulsada (IPL), nas regiões corporais expressamente indicadas no quadro-resumo, mediante agendamento prévio e observância dos protocolos técnicos e de segurança da CONTRATADA."],
+    ["CLÁUSULA 2 – DO PREÇO E PAGAMENTO", "O CONTRATANTE pagará o valor total indicado no quadro-resumo, na forma e parcelamento acordados. Em caso de atraso no pagamento, incidirão multa moratória de 2% (dois por cento) e juros de mora de 1% (um por cento) ao mês, sem prejuízo das medidas de cobrança cabíveis."],
+    ["CLÁUSULA 3 – DA EXECUÇÃO", "As sessões serão realizadas por profissionais habilitados, respeitando intervalos biológicos e individuais conforme a resposta da pele ao tratamento."],
+    ["CLÁUSULA 4 – DA ANAMNESE", "O CONTRATANTE declara ter respondido à ficha de anamnese com veracidade e obriga-se a informar previamente quaisquer alterações de saúde, uso de medicamentos, gravidez, bronzeamento ou exposição solar."],
+    ["CLÁUSULA 5 - DOS RESULTADOS", "A resposta à luz intensa pulsada varia conforme fatores hormonais, genéticos, fototipo e aderência ao protocolo, não havendo promessa de eliminação total ou definitiva de 100% dos pelos."],
+    ["CLÁUSULA 6 – DOS CUIDADOS", "O CONTRATANTE compromete-se a seguir todas as orientações pré e pós-sessão, incluindo evitar exposição solar direta, utilizar filtro solar, não arrancar pelos pela raiz (cera/pinça) durante o tratamento e comunicar intercorrências."],
+    ["CLÁUSULA 7 - DOS RISCOS", "Poderão ocorrer reações transitórias esperadas, como vermelhidão, ardência leve, edema perifolicular, sensibilidade ou alterações temporárias de pigmentação."],
+    ["CLÁUSULA 8 - DOS AGENDAMENTOS", "Eventuais remarcações ou cancelamentos de horário deverão ser comunicados com antecedência mínima de 24 (vinte e quatro) horas."],
+    ["CLÁUSULA 9 – DA VIGÊNCIA", "Este contrato vigora desde a sua assinatura até a conclusão das sessões contratadas ou o término do prazo de validade indicado no quadro-resumo."],
+    ["CLÁUSULA 10 - DO CANCELAMENTO", "Em caso de cancelamento antecipado, apurar-se-á o valor efetivamente pago deduzindo-se as sessões já realizadas e eventuais encargos. Havendo saldo remanescente em aberto, aplica-se multa rescisória de 30% sobre o saldo."],
+    ["CLÁUSULA 11 - DO ARREPENDIMENTO", "Quando a contratação ocorrer fora do estabelecimento comercial ou por meio eletrônico, aplica-se o prazo legal de 7 (sete) dias corridos para arrependimento, nos termos do art. 49 do Código de Defesa do Consumidor."],
+    ["CLÁUSULA 12 – DA LGPD", "Os dados pessoais e sensíveis serão tratados exclusivamente para execução deste contrato, segurança clínica, atendimento e cumprimento de obrigações legais, nos termos da Lei nº 13.709/2018."],
+    ["CLÁUSULA 13 - DO USO DE IMAGEM", "A utilização de fotografias ou vídeos para fins publicitários depende de autorização expressa, específica e apartada do CONTRATANTE."],
+    ["CLÁUSULA 14 - DAS COMUNICAÇÕES", "As comunicações referentes a agendamentos, confirmações e avisos contratuais serão válidas quando enviadas ao WhatsApp, telefone ou e-mail informados pelo CONTRATANTE."],
+    ["CLÁUSULA 15 - DAS DISPOSIÇÕES GERAIS", "Qualquer alteração comercial, prorrogação de validade ou transferência de sessões deverá ser formalizada por escrito ou registro eletrônico equivalente."],
+    ["CLÁUSULA 16 – DO FORO", "Fica assegurado o foro legalmente competente para dirimir quaisquer dúvidas oriundas deste contrato, inclusive o foro de domicílio do consumidor."],
+  ];
 
   return (
     <div className="bg-white rounded-2xl border border-slate-300 p-5 sm:p-7 text-xs text-slate-800 space-y-5 shadow-sm print:border-0 print:shadow-none">
@@ -318,16 +342,16 @@ function ContratoIntegralDocumento({
       <p>
         <strong>CONTRATADA:</strong> BEFREE DEPILAÇÃO A LASER LTDA, CNPJ nº 69.239.904/0001-70, Av. Getúlio Vargas, nº 198, Centro, Mamanguape/PB.
         <br />
-        <strong>CONTRATANTE:</strong> {cliente?.nome || "________________"} — <strong>CPF:</strong> {cliente?.cpf || "________________"} — <strong>Tel.:</strong> {cliente?.celular || "________________"}
+        <strong>CONTRATANTE:</strong> {cliente?.nome || "________________"} — <strong>CPF:</strong> {cliente?.cpf || "________________"} — <strong>Tel.:</strong> {cliente?.celular || "________________"} — <strong>E-mail:</strong> {cliente?.email || "________________"}
       </p>
 
       <div className="bg-slate-50 border rounded-xl p-4 space-y-1">
         <p>
-          <strong>Plano:</strong> {contrato.plano || "-"} | <strong>Validade:</strong> {formatarDataBR(contrato.validadeAte)} | <strong>Sessões:</strong> {numSessoes}
+          <strong>Plano:</strong> {contrato.plano || "-"} | <strong>Data:</strong> {formatarDataBR(contrato.dataContrato)} | <strong>Validade:</strong> {formatarDataBR(contrato.validadeAte)} | <strong>Sessões:</strong> {numSessoes}
         </p>
         <p><strong>Serviços:</strong> {contrato.servicos || "-"}</p>
         <p>
-          <strong>Total:</strong> {formatarBRL(totalFinal)} | <strong>Pagamento:</strong> {contrato.formaPagamento} ({parcelas}x de {formatarBRL(valorParcela)})
+          <strong>Subtotal:</strong> {formatarBRL(subtotal)} | <strong>Desconto:</strong> {formatarBRL(desconto)} | <strong>Total:</strong> {formatarBRL(totalFinal)} | <strong>Pagamento:</strong> {contrato.formaPagamento} ({parcelas}x de {formatarBRL(valorParcela)})
         </p>
       </div>
 
@@ -340,24 +364,13 @@ function ContratoIntegralDocumento({
             onChangeContrato?.("leuContratoIntegra", true);
           }
         }}
-        className="space-y-2.5 max-h-[400px] overflow-y-auto border rounded-xl p-4 bg-slate-50/60 text-[11.5px] leading-relaxed print:max-h-none print:overflow-visible print:border-0 print:p-0"
+        className="space-y-2.5 border rounded-xl p-4 bg-slate-50/60 text-[11.5px] leading-relaxed print:border-0 print:p-0"
       >
-        <p><strong>CLÁUSULA 1 - DO OBJETO -</strong> Prestação de serviços estéticos de depilação por IPL nas regiões indicadas no quadro-resumo.</p>
-        <p><strong>CLÁUSULA 2 – DO PREÇO E PAGAMENTO -</strong> Atrasos sujeitos a multa de 2% e juros de 1% ao mês.</p>
-        <p><strong>CLÁUSULA 3 – DA EXECUÇÃO -</strong> Sessões por profissionais habilitados respeitando intervalos biológicos.</p>
-        <p><strong>CLÁUSULA 4 – DA ANAMNESE -</strong> Obrigação de informar alterações de saúde, gravidez, sol ou medicamentos.</p>
-        <p><strong>CLÁUSULA 5 - DOS RESULTADOS -</strong> Resultados variam conforme fatores individuais sem garantia de eliminação total.</p>
-        <p><strong>CLÁUSULA 6 – DOS CUIDADOS -</strong> Evitar sol, usar protetor solar e não usar cera/pinça durante o tratamento.</p>
-        <p><strong>CLÁUSULA 7 - DOS RISCOS -</strong> Possibilidade de vermelhidão, ardência, edema ou alterações temporárias de pigmentação.</p>
-        <p><strong>CLÁUSULA 8 - DOS AGENDAMENTOS -</strong> Aviso prévio mínimo de 24 horas para alterações.</p>
-        <p><strong>CLÁUSULA 9 – DA VIGÊNCIA -</strong> Vigente até conclusão das sessões ou validade do pacote.</p>
-        <p><strong>CLÁUSULA 10 - DO CANCELAMENTO -</strong> Apura-se valor pago menos sessões feitas; saldo em aberto sujeito a taxa de 30%.</p>
-        <p><strong>CLÁUSULA 11 - DO ARREPENDIMENTO -</strong> Prazo legal de 7 dias corridos quando aplicável (art. 49 CDC).</p>
-        <p><strong>CLÁUSULA 12 – DA LGPD -</strong> Dados tratados exclusivamente para execução contratual (Lei 13.709/2018).</p>
-        <p><strong>CLÁUSULA 13 - DO USO DE IMAGEM -</strong> Uso publicitário depende de autorização específica.</p>
-        <p><strong>CLÁUSULA 14 - DAS COMUNICAÇÕES -</strong> Válidas pelo WhatsApp, telefone ou e-mail cadastrados.</p>
-        <p><strong>CLÁUSULA 15 - DAS DISPOSIÇÕES GERAIS -</strong> Alterações exigem concordância expressa das partes.</p>
-        <p><strong>CLÁUSULA 16 – DO FORO -</strong> Foro competente, inclusive o domicílio do consumidor.</p>
+        {clausulasCompletas.map(([titulo, texto]) => (
+          <p key={titulo}>
+            <strong>{titulo} -</strong> {texto}
+          </p>
+        ))}
       </div>
 
       <label className="flex items-start gap-2.5 p-3 rounded-xl bg-teal-50 border border-teal-200 cursor-pointer print:hidden">
@@ -412,19 +425,35 @@ function ContratoIntegralDocumento({
             <Printer className="w-4 h-4" />
             {contrato.assinaturaContrato ? "PDF Final Assinado" : "PDF Contrato"}
           </button>
-          {!contrato.assinaturaContrato && cliente?.celular && (
+
+          {linkContrato && (
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(linkContrato);
+                setCopiadoLink(true);
+                setTimeout(() => setCopiadoLink(false), 2000);
+              }}
+              className="px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5"
+            >
+              <Copy className="w-4 h-4" /> {copiadoLink ? "Link Copiado!" : "Copiar Link Contrato"}
+            </button>
+          )}
+
+          {linkContrato && cliente?.celular && (
             <a
               href={formatarWhatsAppLink(
                 cliente.celular,
-                `Olá ${cliente.nome}! Leia e assine o contrato total da Befree Mamanguape:\n${linkContrato}`
+                `Olá ${cliente.nome}! Segue o contrato completo da Befree Mamanguape para leitura na íntegra e assinatura:\n${linkContrato}`
               )}
               target="_blank"
               rel="noreferrer"
               className="px-3.5 py-2 rounded-xl bg-sky-600 text-white text-xs font-semibold flex items-center gap-1.5"
             >
-              <Send className="w-4 h-4" /> 1. Enviar p/ Assinar
+              <Send className="w-4 h-4" /> 1. Enviar p/ Assinar (WhatsApp)
             </a>
           )}
+
           {contrato.assinaturaContrato && cliente?.celular && (
             <a
               href={formatarWhatsAppLink(
@@ -438,6 +467,7 @@ function ContratoIntegralDocumento({
               <MessageCircle className="w-4 h-4" /> 2. WhatsApp Assinado
             </a>
           )}
+
           {contrato.assinaturaContrato && cliente?.email && (
             <a
               href={formatarEmailLink(cliente.email, "Contrato Assinado — Befree Mamanguape", textoAssinado)}
@@ -447,6 +477,7 @@ function ContratoIntegralDocumento({
             </a>
           )}
         </div>
+
         {onSave && (
           <button
             type="button"
