@@ -2161,7 +2161,7 @@ function ViewAgenda({ clientes, atendentes }) {
     const areasTexto = (agendamento.regiao || "").trim();
     const areasLista = areasTexto
       ? areasTexto
-          .split(/[,;/]+/)
+          .split(/[,;/]+|\s+e\s+/i)
           .map((s) => s.trim())
           .filter(Boolean)
       : ["Procedimento"];
@@ -2219,11 +2219,14 @@ function ViewAgenda({ clientes, atendentes }) {
         (acc, p) => acc + (Number(p.pulsos) || 0),
         0
       );
+      const qtdBaixaVoucher = procedimentosFech.filter((p) => p.usarVoucher).length;
+
       const fechamentoData = {
         fototipo,
         procedimentos: procedimentosFech,
         observacao: obsFechamento.trim(),
         totalPulsos,
+        vouchersBaixados: qtdBaixaVoucher,
         registradoEm: new Date().toISOString(),
       };
 
@@ -2233,32 +2236,35 @@ function ViewAgenda({ clientes, atendentes }) {
         atualizadoEm: serverTimestamp(),
       });
 
-      // Se encontrou a ficha do cliente, dá baixa automática no pacote e alimenta o relatório de pulsos
-      if (clienteDoFechamento) {
+      // Dá baixa em 1 sessão/voucher para CADA área marcada (ex.: 3 áreas = 3 vouchers)
+      if (clienteDoFechamento && qtdBaixaVoucher > 0) {
         const realizadas = Array.isArray(clienteDoFechamento.sessoesRealizadas)
           ? clienteDoFechamento.sessoesRealizadas
           : [];
-        const resumoEnergia = procedimentosFech
-          .map((p) => `${p.area}: ${p.tecnologia} ${p.energia} J/cm² (${p.pulsos} pulsos)`)
-          .join(" | ");
-        const novaSessao = {
-          id: `fech-${agFechamento.id}-${Date.now()}`,
-          data: agFechamento.data || hoje,
-          profissional: agFechamento.tecnica || "Não informada",
-          regiao: procedimentosFech.map((p) => p.area).join(", "),
-          pulsos: totalPulsos,
-          potencia: resumoEnergia,
-          fototipo,
-          observacao: obsFechamento.trim() || "Baixa realizada via Agenda (Fechamento)",
-        };
+
+        const novasSessoes = procedimentosFech
+          .filter((p) => p.usarVoucher)
+          .map((p, idx) => ({
+            id: `fech-${agFechamento.id}-${Date.now()}-${idx}`,
+            data: agFechamento.data || hoje,
+            profissional: agFechamento.tecnica || "Não informada",
+            regiao: p.area,
+            pulsos: Number(p.pulsos) || 0,
+            potencia: `${p.tecnologia} ${p.energia || 0} J/cm²`,
+            fototipo,
+            observacao: obsFechamento.trim() || "Baixa por área via Agenda (Fechamento)",
+          }));
+
         await updateDoc(doc(db, "clientes", clienteDoFechamento.id), {
-          sessoesRealizadas: [novaSessao, ...realizadas],
+          sessoesRealizadas: [...novasSessoes, ...realizadas],
           atualizadoEm: serverTimestamp(),
         });
       }
 
       setAgFechamento(null);
-      alert("Atendimento concluído e fechamento registrado com sucesso!");
+      alert(
+        `Atendimento concluído!\n• ${qtdBaixaVoucher} voucher(s) / sessão(ões) abatido(s) do pacote.`
+      );
     } catch (err) {
       alert("Erro ao salvar fechamento: " + err.message);
     } finally {
@@ -2957,58 +2963,74 @@ function ViewAgenda({ clientes, atendentes }) {
               ))}
             </div>
 
-            {/* Vouchers do Cliente */}
-            <div className="space-y-2">
-              <h4 className="text-xs font-bold text-slate-700 uppercase border-b border-slate-100 pb-1">
-                Vouchers do Cliente
-              </h4>
+            {/* Vouchers do Cliente & Baixa por Área */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-1">
+                <h4 className="text-xs font-bold text-slate-700 uppercase">
+                  Vouchers do Cliente
+                </h4>
+                <span className="text-xs font-bold text-teal-800 bg-teal-50 border border-teal-200 px-2.5 py-0.5 rounded-full">
+                  Baixa neste atendimento:{" "}
+                  {procedimentosFech.filter((p) => p.usarVoucher).length} voucher(s)
+                </span>
+              </div>
+
               {clienteDoFechamento && Number(clienteDoFechamento.contrato?.numSessoes) > 0 ? (
-                <div className="flex items-center gap-2 text-xs bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
-                  <span className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold">
-                    Disponível
-                  </span>
-                  <span className="font-semibold text-slate-800">
-                    {clienteDoFechamento.contrato?.plano || "Pacote"} — (
-                    {Array.isArray(clienteDoFechamento.sessoesRealizadas)
-                      ? clienteDoFechamento.sessoesRealizadas.length
-                      : 0}
-                    /{clienteDoFechamento.contrato?.numSessoes})
-                  </span>
-                </div>
+                (() => {
+                  const total = Number(clienteDoFechamento.contrato?.numSessoes) || 0;
+                  const feitas = Array.isArray(clienteDoFechamento.sessoesRealizadas)
+                    ? clienteDoFechamento.sessoesRealizadas.length
+                    : 0;
+                  const disponiveis = Math.max(0, total - feitas);
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                      <div className="flex items-center gap-2">
+                        <span className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold">
+                          Disponível
+                        </span>
+                        <span className="font-semibold text-slate-800">
+                          {clienteDoFechamento.contrato?.plano || "Pacote"} — ({feitas}/{total})
+                        </span>
+                      </div>
+                      <span className="font-bold text-emerald-800">
+                        Restam {disponiveis} voucher(s)
+                      </span>
+                    </div>
+                  );
+                })()
               ) : (
                 <p className="text-xs text-slate-400">
                   Nenhum voucher/pacote vinculado automaticamente a este agendamento.
                 </p>
               )}
-            </div>
 
-            {/* Pagamento / Voucher Qtd / Desconto */}
-            <div className="space-y-2">
-              <h4 className="text-xs font-bold text-slate-700 uppercase border-b border-slate-100 pb-1">
-                Pagamento
-              </h4>
               <div className="border border-slate-200 rounded-xl overflow-hidden">
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="bg-slate-100 text-slate-600 border-b border-slate-200">
-                      <th className="py-2 px-3">Área</th>
-                      <th className="py-2 px-3 text-center">Voucher/Qtd</th>
+                      <th className="py-2 px-3">Área Feita</th>
+                      <th className="py-2 px-3 text-center">Dar Baixa (1 Voucher)</th>
                       <th className="py-2 px-3">Desconto (R$)</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {procedimentosFech.map((proc, idx) => (
                       <tr key={`pag-${idx}`}>
-                        <td className="py-2 px-3 font-medium text-slate-800">{proc.area}</td>
+                        <td className="py-2 px-3 font-semibold text-slate-800">{proc.area}</td>
                         <td className="py-2 px-3 text-center">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(proc.usarVoucher)}
-                            onChange={(e) =>
-                              atualizarProcFech(idx, "usarVoucher", e.target.checked)
-                            }
-                            className="accent-teal-600 w-4 h-4"
-                          />
+                          <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(proc.usarVoucher)}
+                              onChange={(e) =>
+                                atualizarProcFech(idx, "usarVoucher", e.target.checked)
+                              }
+                              className="accent-teal-600 w-4 h-4"
+                            />
+                            <span className="text-[11px] text-slate-600">
+                              {proc.usarVoucher ? "Sim (1)" : "Não"}
+                            </span>
+                          </label>
                         </td>
                         <td className="py-2 px-3">
                           <input
@@ -3065,7 +3087,6 @@ function ViewAgenda({ clientes, atendentes }) {
     </div>
   );
 }
-
 // ==========================================
 // VIEW: PACOTES E VALORES
 // ==========================================
