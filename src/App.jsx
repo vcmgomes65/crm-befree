@@ -1,12 +1,3 @@
-Aqui está o src/App.jsx completo e compilado com o botão Importar Pacotes (CSV) já incluído no cabeçalho, pronto para substituir de uma só vez direto no GitHub.
-Como aplicar
- * Clique no ícone de copiar no canto superior direito do bloco de código abaixo.
- * Abra [https://github.com/vcmgomes65/crm-befree/blob/main/src/App.jsx](https://github.com/vcmgomes65/crm-befree/blob/main/src/App.jsx) no Chrome.
- * Clique no ícone de lápis (Edit this file).
- * Pressione Command + A → Delete → Command + V.
- * Clique no botão verde Commit changes... e confirme.
- * Aguarde cerca de 1 minuto e recarregue [https://crm-befree.vercel.app](https://crm-befree.vercel.app) com Command + Shift + R.
- * Clique no botão Importar Pacotes (CSV) no topo e escolha o ficheiro vouchers_limpo.csv.
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { initializeApp } from "firebase/app";
 import {
@@ -3127,4 +3118,3 @@ export default function App() {
     </div>
   );
 }
-
