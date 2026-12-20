@@ -1,15 +1,3 @@
-Aqui está o src/App.jsx completo e pronto a colar, já com:
- * Helpers obterPacotesCliente e obterPacoteAtivo no topo.
- * Contrato expandido com as 16 cláusulas completas (sem pontos de interrogação indevidos), assinatura fixa da empresa e botões de PDF/WhatsApp/e-mail.
- * Nova Venda (Limpar Campos) na aba Contrato e Venda e seletor de pacote ativo (com opção + Novo Pacote) sem perder NF, validade ou assinaturas.
- * Planos Ativos na aba Relatórios com filtro por nome (ignorando acentos/maiúsculas), ordenação alfabética (localeCompare("pt-BR")) e suporte a múltiplos pacotes (pacotesCliente).
- * Vendas Mensais (NF) também ordenadas por nome.
- * Sem a aba Registrar Sessões, mantendo a agenda de 4 colunas por sala e a aba Admin com Auditar Duplicados, Agrupar Pacotes e Apagar Duplicados s/ Sessões.
-Como aplicar no GitHub
- * Abra [https://github.com/vcmgomes65/crm-befree/edit/main/src/App.jsx](https://github.com/vcmgomes65/crm-befree/edit/main/src/App.jsx).
- * Selecione tudo (Command + A), apague (Backspace) e cole o código completo abaixo (Command + V).
- * Clique em Commit changes... e confirme na branch main.
- * Aguarde o deploy do crm-befree ficar Ready na Vercel e recarregue [https://crm-befree.vercel.app](https://crm-befree.vercel.app) com Command + Shift + R.
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { initializeApp } from "firebase/app";
 import {
@@ -2166,4 +2154,3 @@ export default function App() {
     </div>
   );
 }
-
