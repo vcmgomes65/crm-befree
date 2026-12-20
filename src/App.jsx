@@ -2955,13 +2955,17 @@ function ViewRelatorios({ clientes, atendentes = [] }) {
   const soDigitos = (str) => (str || "").replace(/\D/g, "");
 
   // Vendas Mensais (com edição de Número de Nota Fiscal)
+    // Vendas Mensais reais (ignora vouchers antigos importados com valor R$ 0,00)
   const vendasDoMes = useMemo(() => {
     return clientes
       .filter((c) => {
         const ct = c.contrato || {};
         const bruto = (Number(ct.numSessoes) || 0) * (Number(ct.valorUnitario) || 0);
-        const temVenda = Boolean(ct.plano) || Boolean(ct.assinaturaContrato) || bruto > 0;
-        if (!temVenda || !ct.dataContrato) return false;
+        const desconto = Number(ct.desconto) || 0;
+        const valorPago = Math.max(0, bruto - desconto);
+        // Mostra apenas vendas reais do mês (com valor > 0 ou contrato assinado)
+        const ehVendaReal = valorPago > 0 || Boolean(ct.assinaturaContrato);
+        if (!ehVendaReal || !ct.dataContrato) return false;
         return !mesSelecionado || ct.dataContrato.startsWith(mesSelecionado);
       })
       .map((c) => {
@@ -2984,7 +2988,6 @@ function ViewRelatorios({ clientes, atendentes = [] }) {
       })
       .sort((a, b) => b.dataContrato.localeCompare(a.dataContrato));
   }, [clientes, mesSelecionado]);
-
   const totaisVendas = useMemo(() => {
     const faturamento = vendasDoMes.reduce((acc, v) => acc + v.valorPago, 0);
     const emitidas = vendasDoMes.filter((v) => (v.numeroNF || "").trim() !== "").length;
