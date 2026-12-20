@@ -1,3 +1,15 @@
+Aqui está o src/App.jsx completo e compilado com:
+ * numSessoes: 0 por padrão em criarContratoVazio() (para que nenhum cliente novo ou importado fique com 12 sessões fantasma).
+ * Botão Limpar 0/12 no cabeçalho (ao lado de Importar CSV e Importar Pacotes (CSV)), que percorre os clientes sem plano, sem assinatura, sem valor e sem sessões realizadas, mas com 12 sessões gravadas, e zera tudo para 0 de uma só vez.
+ * Todas as restantes abas e funcionalidades mantidas na íntegra (Agenda em 4 colunas com cores por status e busca de cliente por nome, Clientes ordenados alfabeticamente, Registrar Sessões, Pacotes, Atendentes, Caixa, Relatórios e Link Público).
+Como aplicar de uma só vez no GitHub
+ * Clique no ícone de copiar no canto superior direito do bloco de código abaixo.
+ * Abra [https://github.com/vcmgomes65/crm-befree/blob/main/src/App.jsx](https://github.com/vcmgomes65/crm-befree/blob/main/src/App.jsx) no Chrome.
+ * Clique no ícone de lápis (Edit this file).
+ * Pressione Command + A → Delete → Command + V.
+ * Clique no botão verde Commit changes... e confirme.
+ * Aguarde cerca de 1 minuto, recarregue [https://crm-befree.vercel.app](https://crm-befree.vercel.app) com Command + Shift + R.
+ * Clique no botão amarelo Limpar 0/12 no topo e confirme para zerar os 0/12 antigos.
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { initializeApp } from "firebase/app";
 import {
@@ -187,7 +199,7 @@ const criarContratoVazio = () => ({
   plano: "",
   validadeAte: "",
   servicos: "",
-  numSessoes: 12,
+  numSessoes: 0,
   valorUnitario: 0,
   desconto: 0,
   formaPagamento: "PIX",
@@ -350,6 +362,68 @@ function SignaturePad({ value, onChange }) {
         </button>
       </div>
     </div>
+  );
+}
+
+// ==========================================
+// BOTÃO: LIMPAR PACOTES PADRÃO 0/12
+// ==========================================
+function BotaoLimparSessoesPadrao({ clientesExistentes }) {
+  const [limpando, setLimpando] = useState(false);
+
+  const limpar = async () => {
+    const alvos = clientesExistentes.filter((c) => {
+      const ct = c.contrato || {};
+      const semPlano = !(ct.plano || "").trim();
+      const semAssinatura = !ct.assinaturaContrato;
+      const semValor = !(Number(ct.valorUnitario) > 0);
+      const numSessoes = Number(ct.numSessoes) || 0;
+      const semSessoesFeitas =
+        !Array.isArray(c.sessoesRealizadas) || c.sessoesRealizadas.length === 0;
+      return semPlano && semAssinatura && semValor && numSessoes === 12 && semSessoesFeitas;
+    });
+
+    if (alvos.length === 0) {
+      alert("Nenhum cliente com pacote padrão 0/12 encontrado.");
+      return;
+    }
+
+    if (
+      !window.confirm(
+        `Foram encontrados ${alvos.length} clientes sem plano/contrato que estão com 12 sessões padrão.\nDeseja zerar para 0 sessões?`
+      )
+    ) {
+      return;
+    }
+
+    setLimpando(true);
+    try {
+      let count = 0;
+      for (const c of alvos) {
+        await updateDoc(doc(db, "clientes", c.id), {
+          "contrato.numSessoes": 0,
+          atualizadoEm: serverTimestamp(),
+        });
+        count++;
+      }
+      alert(`Pronto! ${count} fichas foram corrigidas para 0 sessões.`);
+    } catch (err) {
+      alert("Erro ao limpar: " + err.message);
+    } finally {
+      setLimpando(false);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      disabled={limpando}
+      onClick={limpar}
+      className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-xs font-semibold hover:bg-amber-100 disabled:opacity-60"
+    >
+      <Trash2 className="w-4 h-4" />
+      {limpando ? "Limpando..." : "Limpar 0/12"}
+    </button>
   );
 }
 
@@ -1129,7 +1203,7 @@ function AbaContrato({ dados, setDados, onSave, salvando, pacotes = [] }) {
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1">Nº de Sessões</label>
-            <input type="number" min="1" value={contrato.numSessoes} onChange={(e) => atualizarContrato("numSessoes", e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none" />
+            <input type="number" min="0" value={contrato.numSessoes} onChange={(e) => atualizarContrato("numSessoes", e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none" />
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1">Valor Unitário (R$)</label>
@@ -2955,6 +3029,7 @@ export default function App() {
               <p className="text-[11px] text-slate-500">Conectado como {user.email}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <BotaoLimparSessoesPadrao clientesExistentes={clientes} />
               <BotaoImportarCSV clientesExistentes={clientes} />
               <BotaoImportarPacotes clientesExistentes={clientes} />
               <button onClick={() => setModalLinkAberto(true)} className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-teal-200 bg-teal-50 text-teal-800 text-xs font-semibold hover:bg-teal-100">
@@ -3118,3 +3193,4 @@ export default function App() {
     </div>
   );
 }
+
