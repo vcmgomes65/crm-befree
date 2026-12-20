@@ -823,6 +823,8 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], registrosMaqu
   const [s1, setS1] = useState("");
   const [s2, setS2] = useState("");
   const [limpando, setLimpando] = useState(false);
+  const [apagandoDup, setApagandoDup] = useState(false);
+  const [auditoriaDup, setAuditoriaDup] = useState(null);
   const [feedback, setFeedback] = useState("");
   const inputCsvRef = useRef(null);
   const inputPacRef = useRef(null);
@@ -831,6 +833,81 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], registrosMaqu
   const listaPacotes = Array.isArray(pacotes) ? pacotes : [];
   const listaAtendentes = Array.isArray(atendentes) ? atendentes : [];
   const listaMaquinas = Array.isArray(registrosMaquinas) ? registrosMaquinas : [];
+
+  const calcularSessoesAbertas = (c) => {
+    const compradas = Number(c?.contrato?.numSessoes) || 0;
+    const realizadas = Array.isArray(c?.sessoesRealizadas) ? c.sessoesRealizadas.length : 0;
+    return Math.max(0, compradas - realizadas);
+  };
+
+  const auditarDuplicados = () => {
+    const porCpf = new Map();
+    for (const c of listaClientes) {
+      const cpf = soDigitos(c?.cpf);
+      if (!cpf) continue;
+      if (!porCpf.has(cpf)) porCpf.set(cpf, []);
+      porCpf.get(cpf).push({
+        id: c.id,
+        nome: c.nome || "Sem nome",
+        cpf,
+        abertas: calcularSessoesAbertas(c),
+        compradas: Number(c?.contrato?.numSessoes) || 0,
+        realizadas: Array.isArray(c?.sessoesRealizadas) ? c.sessoesRealizadas.length : 0,
+      });
+    }
+
+    const gruposRepetidos = [];
+    const candidatosApagar = [];
+    const semAbertasRevisar = [];
+
+    for (const [cpf, itens] of porCpf.entries()) {
+      if (itens.length <= 1) continue;
+      const comAbertas = itens.filter((i) => i.abertas > 0);
+      if (comAbertas.length > 0) {
+        const remover = itens.filter((i) => i.abertas === 0);
+        candidatosApagar.push(...remover);
+        gruposRepetidos.push({ cpf, itens, status: "ok", removerCount: remover.length });
+      } else {
+        semAbertasRevisar.push({ cpf, itens });
+        gruposRepetidos.push({ cpf, itens, status: "revisar", removerCount: 0 });
+      }
+    }
+
+    setAuditoriaDup({ gruposRepetidos, candidatosApagar, semAbertasRevisar });
+    setFeedback(
+      `Auditoria: ${gruposRepetidos.length} CPF(s) repetido(s) • ${candidatosApagar.length} duplicata(s) sem sessões em aberto • ${semAbertasRevisar.length} p/ revisão manual.`
+    );
+  };
+
+  const apagarDuplicadosSemSessoes = async () => {
+    const relatorio = auditoriaDup;
+    if (!relatorio || !relatorio.candidatosApagar.length) {
+      setFeedback("Execute 'Auditar Duplicados' primeiro ou não há duplicatas elegíveis.");
+      return;
+    }
+    if (
+      !window.confirm(
+        `Apagar ${relatorio.candidatosApagar.length} ficha(s) duplicada(s) sem sessões em aberto? As fichas com sessões em aberto serão mantidas.`
+      )
+    ) {
+      return;
+    }
+    setApagandoDup(true);
+    setFeedback("");
+    try {
+      let removidos = 0;
+      for (const item of relatorio.candidatosApagar) {
+        await deleteDoc(doc(db, "clientes", item.id));
+        removidos++;
+      }
+      setAuditoriaDup(null);
+      setFeedback(`Concluído: ${removidos} duplicata(s) removida(s).`);
+    } catch (err) {
+      setFeedback(`Erro ao apagar duplicados: ${err.message}`);
+    } finally {
+      setApagandoDup(false);
+    }
+  };
 
   const limparZeroDoze = async () => {
     const alvos = listaClientes.filter((c) => {
@@ -868,11 +945,21 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], registrosMaqu
     const cpfs = new Set(listaClientes.map((c) => soDigitos(c?.cpf)).filter(Boolean));
     let add = 0;
     for (let i = 1; i < linhas.length; i++) {
-      const cols = linhas[i].split(new RegExp(`${sep}(?=(?:[^"]*"[^"]*")*[^"]*$)`, "g")).map((v) => v.replace(/^"|"$/g, "").trim());
+      const cols = linhas[i]
+        .split(new RegExp(`${sep}(?=(?:[^"]*"[^"]*")*[^"]*$)`, "g"))
+        .map((v) => v.replace(/^"|"$/g, "").trim());
       const [nome, cpf, email, celular, cidade] = cols;
       const cpfDig = soDigitos(cpf);
       if (!nome || (cpfDig && cpfs.has(cpfDig))) continue;
-      await addDoc(collection(db, "clientes"), { ...criarFormularioVazio(), nome, cpf: cpf || "", email: email || "", celular: celular || "", cidade: cidade || "Mamanguape", criadoEm: serverTimestamp() });
+      await addDoc(collection(db, "clientes"), {
+        ...criarFormularioVazio(),
+        nome,
+        cpf: cpf || "",
+        email: email || "",
+        celular: celular || "",
+        cidade: cidade || "Mamanguape",
+        criadoEm: serverTimestamp(),
+      });
       if (cpfDig) cpfs.add(cpfDig);
       add++;
     }
@@ -885,15 +972,36 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], registrosMaqu
     if (!file) return;
     const linhas = (await file.text()).split(/\r?\n/).filter((l) => l.trim());
     const sep = linhas[0]?.includes(";") ? ";" : ",";
-    const porCpf = Object.fromEntries(listaClientes.filter((c) => soDigitos(c?.cpf)).map((c) => [soDigitos(c.cpf), c]));
+    const porCpf = Object.fromEntries(
+      listaClientes.filter((c) => soDigitos(c?.cpf)).map((c) => [soDigitos(c.cpf), c])
+    );
     let upd = 0;
     for (let i = 1; i < linhas.length; i++) {
-      const cols = linhas[i].split(new RegExp(`${sep}(?=(?:[^"]*"[^"]*")*[^"]*$)`, "g")).map((v) => v.replace(/^"|"$/g, "").trim());
+      const cols = linhas[i]
+        .split(new RegExp(`${sep}(?=(?:[^"]*"[^"]*")*[^"]*$)`, "g"))
+        .map((v) => v.replace(/^"|"$/g, "").trim());
       const [nome, cpf, produto, realStr, totalStr, , , validadeIso] = cols;
       const alvo = porCpf[soDigitos(cpf)];
       if (!nome || !alvo) continue;
-      const sessoes = Array.from({ length: Math.max(0, Number(realStr) || 0) }, (_, idx) => ({ id: `imp-${i}-${idx}`, data: "", profissional: "Saldo Inicial", regiao: produto || "Pacote", pulsos: 0 }));
-      await updateDoc(doc(db, "clientes", alvo.id), { contrato: { ...criarContratoVazio(), plano: produto || "Pacote", servicos: produto || "", numSessoes: Math.max(0, Number(totalStr) || 0), validadeAte: validadeIso || "", clienteNovo: false }, sessoesRealizadas: sessoes, atualizadoEm: serverTimestamp() });
+      const sessoes = Array.from({ length: Math.max(0, Number(realStr) || 0) }, (_, idx) => ({
+        id: `imp-${i}-${idx}`,
+        data: "",
+        profissional: "Saldo Inicial",
+        regiao: produto || "Pacote",
+        pulsos: 0,
+      }));
+      await updateDoc(doc(db, "clientes", alvo.id), {
+        contrato: {
+          ...criarContratoVazio(),
+          plano: produto || "Pacote",
+          servicos: produto || "",
+          numSessoes: Math.max(0, Number(totalStr) || 0),
+          validadeAte: validadeIso || "",
+          clienteNovo: false,
+        },
+        sessoesRealizadas: sessoes,
+        atualizadoEm: serverTimestamp(),
+      });
       upd++;
     }
     setFeedback(`Pacotes atualizados: ${upd}.`);
@@ -904,50 +1012,294 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], registrosMaqu
     <div className="space-y-5">
       <div className="bg-white rounded-2xl border p-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1.5">
-          {[["atendentes", "Atendentes"], ["importar_csv", "Importar CSV"], ["importar_pacotes", "Importar Pacotes"], ["pacotes", "Pacotes"], ["maquinas", "Máquinas"]].map(([id, label]) => (
-            <button key={id} type="button" onClick={() => { setFeedback(""); setSub(id); }} className={`px-3.5 py-2 rounded-xl text-xs font-bold ${sub === id ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-700"}`}>{label}</button>
+          {[
+            ["atendentes", "Atendentes"],
+            ["importar_csv", "Importar CSV"],
+            ["importar_pacotes", "Importar Pacotes"],
+            ["pacotes", "Pacotes"],
+            ["maquinas", "Máquinas"],
+          ].map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                setFeedback("");
+                setSub(id);
+              }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold ${
+                sub === id ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-700"
+              }`}
+            >
+              {label}
+            </button>
           ))}
         </div>
-        <button type="button" onClick={limparZeroDoze} disabled={limpando} className="px-3 py-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-xs font-semibold flex items-center gap-1.5"><Trash2 className="w-4 h-4" /> {limpando ? "Limpando..." : "Limpar 0/12"}</button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={auditarDuplicados}
+            className="px-3 py-2 rounded-xl border border-sky-300 bg-sky-50 text-sky-900 text-xs font-semibold"
+          >
+            Auditar Duplicados
+          </button>
+          {auditoriaDup && auditoriaDup.candidatosApagar.length > 0 && (
+            <button
+              type="button"
+              onClick={apagarDuplicadosSemSessoes}
+              disabled={apagandoDup}
+              className="px-3 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold flex items-center gap-1.5"
+            >
+              <Trash2 className="w-4 h-4" />
+              {apagandoDup
+                ? "Apagando..."
+                : `Apagar Duplicados s/ Sessões (${auditoriaDup.candidatosApagar.length})`}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={limparZeroDoze}
+            disabled={limpando}
+            className="px-3 py-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-xs font-semibold flex items-center gap-1.5"
+          >
+            <Trash2 className="w-4 h-4" /> {limpando ? "Limpando..." : "Limpar 0/12"}
+          </button>
+        </div>
       </div>
-      {feedback && <div className="bg-teal-50 border border-teal-200 text-teal-900 rounded-xl px-4 py-2.5 text-xs font-semibold">{feedback}</div>}
+
+      {feedback && (
+        <div className="bg-teal-50 border border-teal-200 text-teal-900 rounded-xl px-4 py-2.5 text-xs font-semibold">
+          {feedback}
+        </div>
+      )}
+
+      {auditoriaDup && (
+        <div className="bg-white rounded-2xl border p-4 space-y-3 text-xs">
+          <h3 className="font-bold text-slate-800">Resultado da Auditoria de CPF Duplicado</h3>
+          {auditoriaDup.gruposRepetidos.length === 0 ? (
+            <p className="text-slate-500">Nenhum CPF repetido encontrado.</p>
+          ) : (
+            <div className="space-y-2">
+              {auditoriaDup.gruposRepetidos.map((g) => (
+                <div key={g.cpf} className="border rounded-xl p-3 space-y-1.5 bg-slate-50">
+                  <div className="flex justify-between font-bold">
+                    <span>CPF: {g.cpf}</span>
+                    <span className={g.status === "ok" ? "text-teal-700" : "text-amber-700"}>
+                      {g.status === "ok"
+                        ? `Manter abertas • Apagar ${g.removerCount}`
+                        : "Revisar manual (0 sessões em aberto)"}
+                    </span>
+                  </div>
+                  {g.itens.map((it) => (
+                    <div key={it.id} className="flex justify-between text-[11px] text-slate-700">
+                      <span>
+                        {it.nome} <span className="text-slate-400">({it.id})</span>
+                      </span>
+                      <span>
+                        {it.realizadas}/{it.compradas} • <strong>{it.abertas} em aberto</strong>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {sub === "atendentes" && (
         <div className="bg-white rounded-2xl border p-4 space-y-3 text-xs">
-          <form onSubmit={async (e) => { e.preventDefault(); if (!nomeAt.trim()) return; await addDoc(collection(db, "atendentes"), { nome: nomeAt.trim(), funcao: "Técnica", ativo: true, criadoEm: serverTimestamp() }); setNomeAt(""); setFeedback("Atendente adicionada."); }} className="flex gap-2">
-            <input value={nomeAt} onChange={(e) => setNomeAt(e.target.value)} placeholder="Nome da atendente" className="flex-1 border rounded-lg px-3 py-2" />
-            <button type="submit" className="px-4 py-2 rounded-xl bg-teal-600 text-white font-bold">Adicionar</button>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!nomeAt.trim()) return;
+              await addDoc(collection(db, "atendentes"), {
+                nome: nomeAt.trim(),
+                funcao: "Técnica",
+                ativo: true,
+                criadoEm: serverTimestamp(),
+              });
+              setNomeAt("");
+              setFeedback("Atendente adicionada.");
+            }}
+            className="flex gap-2"
+          >
+            <input
+              value={nomeAt}
+              onChange={(e) => setNomeAt(e.target.value)}
+              placeholder="Nome da atendente"
+              className="flex-1 border rounded-lg px-3 py-2"
+            />
+            <button type="submit" className="px-4 py-2 rounded-xl bg-teal-600 text-white font-bold">
+              Adicionar
+            </button>
           </form>
-          <div className="divide-y">{listaAtendentes.map((a) => <div key={a.id} className="py-2 flex justify-between"><span>{a.nome}</span><button type="button" onClick={() => deleteDoc(doc(db, "atendentes", a.id))} className="text-rose-600"><Trash2 className="w-4 h-4" /></button></div>)}</div>
+          <div className="divide-y">
+            {listaAtendentes.map((a) => (
+              <div key={a.id} className="py-2 flex justify-between">
+                <span>{a.nome}</span>
+                <button
+                  type="button"
+                  onClick={() => deleteDoc(doc(db, "atendentes", a.id))}
+                  className="text-rose-600"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
       )}
-      {sub === "importar_csv" && <div className="bg-white rounded-2xl border p-5 text-xs"><input ref={inputCsvRef} type="file" accept=".csv" className="hidden" onChange={importarCSV} /><button type="button" onClick={() => inputCsvRef.current?.click()} className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold">Selecionar CSV de Clientes</button></div>}
-      {sub === "importar_pacotes" && <div className="bg-white rounded-2xl border p-5 text-xs"><input ref={inputPacRef} type="file" accept=".csv" className="hidden" onChange={importarPacotes} /><button type="button" onClick={() => inputPacRef.current?.click()} className="px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold">Selecionar CSV de Pacotes</button></div>}
+
+      {sub === "importar_csv" && (
+        <div className="bg-white rounded-2xl border p-5 text-xs">
+          <input ref={inputCsvRef} type="file" accept=".csv" className="hidden" onChange={importarCSV} />
+          <button
+            type="button"
+            onClick={() => inputCsvRef.current?.click()}
+            className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold"
+          >
+            Selecionar CSV de Clientes
+          </button>
+        </div>
+      )}
+
+      {sub === "importar_pacotes" && (
+        <div className="bg-white rounded-2xl border p-5 text-xs">
+          <input ref={inputPacRef} type="file" accept=".csv" className="hidden" onChange={importarPacotes} />
+          <button
+            type="button"
+            onClick={() => inputPacRef.current?.click()}
+            className="px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold"
+          >
+            Selecionar CSV de Pacotes
+          </button>
+        </div>
+      )}
+
       {sub === "pacotes" && (
         <div className="bg-white rounded-2xl border p-4 space-y-3 text-xs">
-          <form onSubmit={async (e) => { e.preventDefault(); if (!nomePac.trim()) return; await addDoc(collection(db, "pacotes"), { nome: nomePac.trim(), numSessoes: Number(sessPac) || 0, valorUnitario: Number(valPac) || 0, criadoEm: serverTimestamp() }); setNomePac(""); setFeedback("Pacote salvo."); }} className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-            <input value={nomePac} onChange={(e) => setNomePac(e.target.value)} placeholder="Nome do pacote" className="border rounded-lg px-3 py-2" />
-            <input type="number" value={sessPac} onChange={(e) => setSessPac(e.target.value)} className="border rounded-lg px-3 py-2" />
-            <input type="number" step="0.01" value={valPac} onChange={(e) => setValPac(e.target.value)} className="border rounded-lg px-3 py-2" />
-            <button type="submit" className="rounded-xl bg-teal-600 text-white font-bold">Salvar Pacote</button>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!nomePac.trim()) return;
+              await addDoc(collection(db, "pacotes"), {
+                nome: nomePac.trim(),
+                numSessoes: Number(sessPac) || 0,
+                valorUnitario: Number(valPac) || 0,
+                criadoEm: serverTimestamp(),
+              });
+              setNomePac("");
+              setFeedback("Pacote salvo.");
+            }}
+            className="grid grid-cols-1 sm:grid-cols-4 gap-2"
+          >
+            <input
+              value={nomePac}
+              onChange={(e) => setNomePac(e.target.value)}
+              placeholder="Nome do pacote"
+              className="border rounded-lg px-3 py-2"
+            />
+            <input
+              type="number"
+              value={sessPac}
+              onChange={(e) => setSessPac(e.target.value)}
+              className="border rounded-lg px-3 py-2"
+            />
+            <input
+              type="number"
+              step="0.01"
+              value={valPac}
+              onChange={(e) => setValPac(e.target.value)}
+              className="border rounded-lg px-3 py-2"
+            />
+            <button type="submit" className="rounded-xl bg-teal-600 text-white font-bold">
+              Salvar Pacote
+            </button>
           </form>
-          <div className="divide-y">{listaPacotes.map((p) => <div key={p.id} className="py-2 flex justify-between"><span><strong>{p.nome}</strong> • {p.numSessoes} sessões • {formatarBRL(p.valorUnitario)}</span><button type="button" onClick={() => deleteDoc(doc(db, "pacotes", p.id))} className="text-rose-600"><Trash2 className="w-4 h-4" /></button></div>)}</div>
+          <div className="divide-y">
+            {listaPacotes.map((p) => (
+              <div key={p.id} className="py-2 flex justify-between">
+                <span>
+                  <strong>{p.nome}</strong> • {p.numSessoes} sessões • {formatarBRL(p.valorUnitario)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => deleteDoc(doc(db, "pacotes", p.id))}
+                  className="text-rose-600"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
       )}
+
       {sub === "maquinas" && (
         <div className="bg-white rounded-2xl border p-4 space-y-3 text-xs">
-          <form onSubmit={async (e) => { e.preventDefault(); await addDoc(collection(db, "maquinas"), { mes: mesMaq, pulsosSala1: Number(s1) || 0, pulsosSala2: Number(s2) || 0, criadoEm: serverTimestamp() }); setS1(""); setS2(""); setFeedback("Leitura registrada."); }} className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-            <input type="month" value={mesMaq} onChange={(e) => setMesMaq(e.target.value)} className="border rounded-lg px-3 py-2" />
-            <input type="number" required placeholder="Pulsos Máquina Sala 1" value={s1} onChange={(e) => setS1(e.target.value)} className="border rounded-lg px-3 py-2" />
-            <input type="number" required placeholder="Pulsos Máquina Sala 2" value={s2} onChange={(e) => setS2(e.target.value)} className="border rounded-lg px-3 py-2" />
-            <button type="submit" className="rounded-xl bg-teal-600 text-white font-bold">Registrar Fim do Mês</button>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              await addDoc(collection(db, "maquinas"), {
+                mes: mesMaq,
+                pulsosSala1: Number(s1) || 0,
+                pulsosSala2: Number(s2) || 0,
+                criadoEm: serverTimestamp(),
+              });
+              setS1("");
+              setS2("");
+              setFeedback("Leitura registrada.");
+            }}
+            className="grid grid-cols-1 sm:grid-cols-4 gap-2"
+          >
+            <input
+              type="month"
+              value={mesMaq}
+              onChange={(e) => setMesMaq(e.target.value)}
+              className="border rounded-lg px-3 py-2"
+            />
+            <input
+              type="number"
+              required
+              placeholder="Pulsos Máquina Sala 1"
+              value={s1}
+              onChange={(e) => setS1(e.target.value)}
+              className="border rounded-lg px-3 py-2"
+            />
+            <input
+              type="number"
+              required
+              placeholder="Pulsos Máquina Sala 2"
+              value={s2}
+              onChange={(e) => setS2(e.target.value)}
+              className="border rounded-lg px-3 py-2"
+            />
+            <button type="submit" className="rounded-xl bg-teal-600 text-white font-bold">
+              Registrar Fim do Mês
+            </button>
           </form>
-          <div className="divide-y">{listaMaquinas.map((r) => <div key={r.id} className="py-2 flex justify-between"><span><strong>{r.mes}</strong> • Sala 1: {Number(r.pulsosSala1 || 0).toLocaleString("pt-BR")} | Sala 2: {Number(r.pulsosSala2 || 0).toLocaleString("pt-BR")}</span><button type="button" onClick={() => deleteDoc(doc(db, "maquinas", r.id))} className="text-rose-600"><Trash2 className="w-4 h-4" /></button></div>)}</div>
+          <div className="divide-y">
+            {listaMaquinas.map((r) => (
+              <div key={r.id} className="py-2 flex justify-between">
+                <span>
+                  <strong>{r.mes}</strong> • Sala 1: {Number(r.pulsosSala1 || 0).toLocaleString("pt-BR")} | Sala 2:{" "}
+                  {Number(r.pulsosSala2 || 0).toLocaleString("pt-BR")}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => deleteDoc(doc(db, "maquinas", r.id))}
+                  className="text-rose-600"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>
   );
 }
-
 function FormularioAnamnese({ dados, setDados, onSave, salvando, modoPublico = false, onCancel }) {
   const [aba, setAba] = useState(0);
   const abas = ["1. Dados", "2. Depilação", "3. Histórico", "4. Questionário", "5. Assinatura"];
