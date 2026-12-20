@@ -123,6 +123,7 @@ const STATUS_AGENDAMENTO_CORES = {
   Faltou: "bg-amber-100 border-amber-400 text-amber-950",
   Cancelado: "bg-rose-100 border-rose-300 text-rose-950",
 };
+
 const CLAUSULAS_CONTRATO = [
   [
     "CLÁUSULA 1 – DO OBJETO",
@@ -189,6 +190,7 @@ const CLAUSULAS_CONTRATO = [
     "Fica assegurado ao CONTRATANTE o direito de recorrer ao foro legalmente competente, inclusive ao de seu domicílio, quando aplicável, conforme a legislação de proteção ao consumidor. E, por estarem de acordo, as partes assinam o presente instrumento.",
   ],
 ];
+
 const soDigitos = (str) => (str || "").replace(/\D/g, "");
 const criarContratoVazio = () => ({
   plano: "", validadeAte: "", servicos: "", numSessoes: 0, valorUnitario: 0,
@@ -206,7 +208,37 @@ const criarFormularioVazio = () => ({
   respostas: PERGUNTAS_CLINICAS.reduce((acc, p) => ({ ...acc, [p.id]: { valor: "", especificar: "" } }), {}),
   confirmacao: false, dataAssinatura: new Date().toISOString().split("T")[0],
   assinatura: "", contrato: criarContratoVazio(), sessoesRealizadas: [],
+  pacotesCliente: [], pacoteAtivoId: "",
 });
+
+const obterPacotesCliente = (cliente) => {
+  if (Array.isArray(cliente?.pacotesCliente) && cliente.pacotesCliente.length > 0) {
+    return cliente.pacotesCliente;
+  }
+  const ct = cliente?.contrato || {};
+  const sess = Array.isArray(cliente?.sessoesRealizadas) ? cliente.sessoesRealizadas : [];
+  const temConteudo =
+    (ct.plano || "").trim() ||
+    Number(ct.numSessoes) > 0 ||
+    Boolean(ct.assinaturaContrato) ||
+    sess.length > 0;
+  if (!temConteudo) return [];
+  return [
+    {
+      id: "pct-principal",
+      nome: ct.plano || "Pacote Principal",
+      contrato: { ...criarContratoVazio(), ...ct },
+      sessoesRealizadas: sess,
+      criadoEm: ct.dataContrato || new Date().toISOString().split("T")[0],
+    },
+  ];
+};
+
+const obterPacoteAtivo = (cliente) => {
+  const lista = obterPacotesCliente(cliente);
+  if (!lista.length) return null;
+  return lista.find((p) => p.id === cliente?.pacoteAtivoId) || lista[0];
+};
 
 const formatarWhatsAppLink = (celular, mensagem = "") => {
   const digitos = soDigitos(celular);
@@ -387,16 +419,17 @@ function ContratoIntegralDocumento({
     <div className="bg-white rounded-2xl border border-slate-300 p-5 sm:p-7 text-xs text-slate-800 space-y-5 shadow-sm print:border-0 print:shadow-none">
       <div className="text-center border-b pb-4 space-y-1">
         <h2 className="font-bold text-base uppercase tracking-wide">
-          Contrato Particular de Prestação de Serviços Estéticos
+          Contrato de Prestação de Serviços Estéticos
         </h2>
         <p className="font-semibold text-teal-800 text-sm">
           Depilação por Luz Intensa Pulsada (IPL) — Instrumento Integral (16 Cláusulas)
         </p>
       </div>
 
-      <div className="space-y-2 leading-relaxed">
+      <div className="space-y-2 leading-relaxed border rounded-xl p-4 bg-white">
+        <p className="font-bold uppercase text-[11px] text-slate-900">Qualificação das Partes</p>
         <p>
-          <strong>CONTRATADA:</strong> BEFREE DEPILAÇÃO A LASER LTDA, pessoa jurídica de direito privado, inscrita no CNPJ nº 69.239.904/0001-70, com sede na Av. Getúlio Vargas, nº 198, Centro, Mamanguape/PB, CEP 58280-000.
+          <strong>CONTRATADA:</strong> BEFREE DEPILAÇÃO A LASER LTDA, inscrita no CNPJ nº 69.239.904/0001-70, com sede na Av. Getúlio Vargas, nº 198, Centro, Mamanguape/PB, CEP 58280-000.
         </p>
         <p>
           <strong>CONTRATANTE:</strong> {cliente?.nome || "________________"} — <strong>CPF:</strong> {cliente?.cpf || "________________"} — <strong>Data Nasc.:</strong> {formatarDataBR(cliente?.dataNasc)}
@@ -407,27 +440,31 @@ function ContratoIntegralDocumento({
 
       <div className="bg-slate-50 border rounded-xl p-4 space-y-1">
         <p className="font-bold uppercase text-[11px] text-slate-900 mb-1">
-          Quadro-Resumo e Condições Comerciais
+          Quadro-Resumo da Contratação
         </p>
         <p>
-          <strong>Plano:</strong> {contrato.plano || "-"} | <strong>Data do Contrato:</strong> {formatarDataBR(contrato.dataContrato)} | <strong>Validade:</strong> {formatarDataBR(contrato.validadeAte)} | <strong>Nº NF:</strong> {contrato.numeroNF || "-"}
+          <strong>Plano contratado:</strong> {contrato.plano || "-"} | <strong>Data:</strong> {formatarDataBR(contrato.dataContrato)} | <strong>Validade até:</strong> {formatarDataBR(contrato.validadeAte)} | <strong>Nº NF:</strong> {contrato.numeroNF || "-"}
         </p>
-        <p><strong>Serviços / Áreas Contratadas:</strong> {contrato.servicos || "-"}</p>
+        <p><strong>Serviços:</strong> {contrato.servicos || "-"}</p>
         <p>
-          <strong>Sessões:</strong> {numSessoes} | <strong>Valor Unitário:</strong> {formatarBRL(valorUnitario)} | <strong>Subtotal:</strong> {formatarBRL(subtotal)} | <strong>Desconto:</strong> {formatarBRL(desconto)}
+          <strong>Nº de sessões:</strong> {numSessoes} | <strong>Valor unitário:</strong> {formatarBRL(valorUnitario)} | <strong>Subtotal:</strong> {formatarBRL(subtotal)} | <strong>Desconto:</strong> {formatarBRL(desconto)}
         </p>
         <p>
-          <strong>Total Final:</strong> {formatarBRL(totalFinal)} | <strong>Forma de Pagamento:</strong> {contrato.formaPagamento} ({parcelas}x de {formatarBRL(valorParcela)})
+          <strong>Total:</strong> {formatarBRL(totalFinal)} | <strong>Forma de pagamento:</strong> {contrato.formaPagamento} ({parcelas}x de {formatarBRL(valorParcela)})
         </p>
       </div>
 
-      <div className="space-y-2.5 border rounded-xl p-4 bg-slate-50/60 text-[11.5px] leading-relaxed print:border-0 print:p-0">
+      <div className="space-y-3 border rounded-xl p-4 bg-slate-50/60 text-[11.5px] leading-relaxed print:border-0 print:p-0">
         {CLAUSULAS_CONTRATO.map(([titulo, texto]) => (
-          <p key={titulo}>
-            <strong>{titulo} -</strong> {texto}
+          <p key={titulo} className="break-inside-avoid">
+            <strong>{titulo} –</strong> {texto}
           </p>
         ))}
       </div>
+
+      <p className="text-[11.5px] text-slate-700">
+        Local: Mamanguape — Data: {formatarDataBR(contrato.dataContrato)}
+      </p>
 
       <label className="flex items-start gap-2.5 p-3 rounded-xl bg-teal-50 border border-teal-200 cursor-pointer print:hidden">
         <input
@@ -445,7 +482,7 @@ function ContratoIntegralDocumento({
           className="mt-0.5 accent-teal-600"
         />
         <span className="text-[11px] text-teal-950 font-medium">
-          Declaro que li integralmente as 16 cláusulas deste contrato, recebi o quadro-resumo e concordo com os termos.
+          Declaro que recebi informações sobre o procedimento de luz intensa pulsada, seus riscos, limitações, cuidados necessários e expectativas de resultado. Declaro também que tive oportunidade de esclarecer minhas dúvidas e que as informações prestadas na anamnese são verdadeiras.
         </span>
       </label>
 
@@ -565,9 +602,10 @@ function PaginaPublicaContrato({ clienteId, onVoltarCRM, user }) {
       if (snap.exists()) {
         const data = { id: snap.id, ...snap.data() };
         setCliente(data);
+        const ativo = obterPacoteAtivo(data);
         setContrato({
           ...criarContratoVazio(),
-          ...(data.contrato || {}),
+          ...(ativo?.contrato || data.contrato || {}),
           assinaturaEmpresa: ASSINATURA_EMPRESA_SVG,
         });
       }
@@ -609,8 +647,15 @@ function PaginaPublicaContrato({ clienteId, onVoltarCRM, user }) {
                 leuContratoIntegra: true,
                 dataHoraAssinatura: new Date().toLocaleString("pt-BR"),
               };
+              const lista = obterPacotesCliente(cliente);
+              const alvoId = cliente.pacoteAtivoId || lista[0]?.id || "pct-principal";
+              const novaLista = lista.length
+                ? lista.map((p) => (p.id === alvoId ? { ...p, contrato: atualizado } : p))
+                : [{ id: alvoId, nome: atualizado.plano || "Pacote", contrato: atualizado, sessoesRealizadas: cliente.sessoesRealizadas || [] }];
               await updateDoc(doc(db, "clientes", clienteId), {
                 contrato: atualizado,
+                pacotesCliente: novaLista,
+                pacoteAtivoId: alvoId,
                 crmStatus: "Fechado",
                 atualizadoEm: serverTimestamp(),
               });
@@ -666,9 +711,47 @@ function ViewContratoVenda({ clientes, pacotes }) {
     if (!clienteSelecionado && clientes.length > 0) setClienteId(clientes[0].id);
   }, [clientes, clienteSelecionado]);
 
+  const pacotesDoCliente = useMemo(
+    () => (clienteSelecionado ? obterPacotesCliente(clienteSelecionado) : []),
+    [clienteSelecionado]
+  );
+  const [pacoteSelecionadoId, setPacoteSelecionadoId] = useState("");
+
+  useEffect(() => {
+    if (!clienteSelecionado) return;
+    const ativo = obterPacoteAtivo(clienteSelecionado);
+    setPacoteSelecionadoId(ativo?.id || "novo");
+    setContrato({
+      ...criarContratoVazio(),
+      ...(ativo?.contrato || clienteSelecionado.contrato || {}),
+      assinaturaEmpresa: ASSINATURA_EMPRESA_SVG,
+    });
+  }, [clienteId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const selecionarPacote = (idPacote) => {
+    setPacoteSelecionadoId(idPacote);
+    if (idPacote === "novo") {
+      setContrato({
+        ...criarContratoVazio(),
+        dataContrato: new Date().toISOString().split("T")[0],
+        assinaturaEmpresa: ASSINATURA_EMPRESA_SVG,
+      });
+      return;
+    }
+    const alvo = pacotesDoCliente.find((p) => p.id === idPacote);
+    if (alvo) {
+      setContrato({
+        ...criarContratoVazio(),
+        ...(alvo.contrato || {}),
+        assinaturaEmpresa: ASSINATURA_EMPRESA_SVG,
+      });
+    }
+  };
+
   const atualizarContrato = (k, v) => setContrato((p) => ({ ...p, [k]: v }));
 
   const iniciarNovaVenda = () => {
+    setPacoteSelecionadoId("novo");
     setContrato({
       ...criarContratoVazio(),
       dataContrato: new Date().toISOString().split("T")[0],
@@ -709,6 +792,24 @@ function ViewContratoVenda({ clientes, pacotes }) {
             ))}
           </select>
         </div>
+
+        {clienteSelecionado && (
+          <div className="flex flex-wrap items-center gap-2 text-xs bg-slate-50 border rounded-xl p-3">
+            <span className="font-bold text-slate-700">Pacote ativo:</span>
+            <select
+              value={pacoteSelecionadoId}
+              onChange={(e) => selecionarPacote(e.target.value)}
+              className="border rounded-lg px-3 py-1.5 bg-white flex-1 min-w-[220px]"
+            >
+              {pacotesDoCliente.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nome || p.contrato?.plano || "Pacote"} • {(p.sessoesRealizadas || []).length}/{p.contrato?.numSessoes || 0} • Val.: {formatarDataBR(p.contrato?.validadeAte)} {p.contrato?.numeroNF ? `• NF ${p.contrato.numeroNF}` : ""}
+                </option>
+              ))}
+              <option value="novo">+ Novo Pacote para este cliente</option>
+            </select>
+          </div>
+        )}
 
         {pacotes.length > 0 && (
           <select
@@ -766,14 +867,40 @@ function ViewContratoVenda({ clientes, pacotes }) {
           }
           setSalvando(true);
           try {
+            const idFinal =
+              pacoteSelecionadoId && pacoteSelecionadoId !== "novo"
+                ? pacoteSelecionadoId
+                : `pct-${Date.now()}`;
             const payloadContrato = { ...contrato, assinaturaEmpresa: ASSINATURA_EMPRESA_SVG };
+            const listaAtual = obterPacotesCliente(clienteSelecionado);
+            const existe = listaAtual.some((p) => p.id === idFinal);
+            const novaLista = existe
+              ? listaAtual.map((p) =>
+                  p.id === idFinal
+                    ? { ...p, nome: payloadContrato.plano || p.nome, contrato: payloadContrato }
+                    : p
+                )
+              : [
+                  {
+                    id: idFinal,
+                    nome: payloadContrato.plano || "Novo Pacote",
+                    contrato: payloadContrato,
+                    sessoesRealizadas: [],
+                    criadoEm: payloadContrato.dataContrato || new Date().toISOString().split("T")[0],
+                  },
+                  ...listaAtual,
+                ];
+            const pacoteAtivoFinal = novaLista.find((p) => p.id === idFinal);
             const totalVenda = Math.max(
               0,
               (Number(contrato.numSessoes) || 0) * (Number(contrato.valorUnitario) || 0) -
                 (Number(contrato.desconto) || 0)
             );
             await updateDoc(doc(db, "clientes", clienteSelecionado.id), {
-              contrato: payloadContrato,
+              pacotesCliente: novaLista,
+              pacoteAtivoId: idFinal,
+              contrato: pacoteAtivoFinal.contrato,
+              sessoesRealizadas: pacoteAtivoFinal.sessoesRealizadas || [],
               crmStatus: contrato.assinaturaContrato
                 ? "Fechado"
                 : clienteSelecionado.crmStatus || "Orçamento Enviado",
@@ -781,13 +908,15 @@ function ViewContratoVenda({ clientes, pacotes }) {
             });
             await addDoc(collection(db, "vendas_contratos"), {
               clienteId: clienteSelecionado.id,
+              pacoteId: idFinal,
               clienteNome: clienteSelecionado.nome,
               cpf: clienteSelecionado.cpf || "",
               totalVenda,
               contrato: payloadContrato,
               criadoEm: serverTimestamp(),
             });
-            alert("Nova venda e contrato salvos!");
+            setPacoteSelecionadoId(idFinal);
+            alert("Venda e contrato salvos no pacote ativo!");
           } finally {
             setSalvando(false);
           }
@@ -909,6 +1038,68 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], registrosMaqu
     }
   };
 
+  const mesclarDuplicadosPorCpf = async () => {
+    if (!auditoriaDup || !auditoriaDup.gruposRepetidos.length) {
+      setFeedback("Execute 'Auditar Duplicados' primeiro.");
+      return;
+    }
+    if (
+      !window.confirm(
+        `Agrupar os pacotes de ${auditoriaDup.gruposRepetidos.length} CPF(s) repetido(s) num único nome cada?`
+      )
+    ) {
+      return;
+    }
+    setApagandoDup(true);
+    setFeedback("");
+    try {
+      let gruposMesclados = 0;
+      for (const g of auditoriaDup.gruposRepetidos) {
+        const docs = g.itens
+          .map((it) => listaClientes.find((c) => c.id === it.id))
+          .filter(Boolean);
+        if (docs.length <= 1) continue;
+
+        const ordenado = [...docs].sort(
+          (a, b) => calcularSessoesAbertas(b) - calcularSessoesAbertas(a)
+        );
+        const principal = ordenado[0];
+        const outros = ordenado.slice(1);
+
+        const pacotesUnificados = [
+          ...obterPacotesCliente(principal),
+          ...outros.flatMap((o) =>
+            obterPacotesCliente(o).map((p, idx) => ({
+              ...p,
+              id: `pct-${o.id}-${idx}`,
+            }))
+          ),
+        ];
+
+        await updateDoc(doc(db, "clientes", principal.id), {
+          pacotesCliente: pacotesUnificados,
+          pacoteAtivoId: pacotesUnificados[0]?.id || "",
+          contrato: pacotesUnificados[0]?.contrato || principal.contrato || criarContratoVazio(),
+          sessoesRealizadas: pacotesUnificados[0]?.sessoesRealizadas || principal.sessoesRealizadas || [],
+          atualizadoEm: serverTimestamp(),
+        });
+
+        for (const o of outros) {
+          await deleteDoc(doc(db, "clientes", o.id));
+        }
+        gruposMesclados++;
+      }
+      setAuditoriaDup(null);
+      setFeedback(
+        `Concluído: ${gruposMesclados} CPF(s) consolidado(s) com todos os pacotes preservados.`
+      );
+    } catch (err) {
+      setFeedback(`Erro ao mesclar: ${err.message}`);
+    } finally {
+      setApagandoDup(false);
+    }
+  };
+
   const limparZeroDoze = async () => {
     const alvos = listaClientes.filter((c) => {
       const ct = c?.contrato || {};
@@ -990,16 +1181,29 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], registrosMaqu
         regiao: produto || "Pacote",
         pulsos: 0,
       }));
-      await updateDoc(doc(db, "clientes", alvo.id), {
-        contrato: {
-          ...criarContratoVazio(),
-          plano: produto || "Pacote",
-          servicos: produto || "",
-          numSessoes: Math.max(0, Number(totalStr) || 0),
-          validadeAte: validadeIso || "",
-          clienteNovo: false,
+      const contratoImportado = {
+        ...criarContratoVazio(),
+        plano: produto || "Pacote",
+        servicos: produto || "",
+        numSessoes: Math.max(0, Number(totalStr) || 0),
+        validadeAte: validadeIso || "",
+        clienteNovo: false,
+      };
+      const pacotesAtualizados = [
+        {
+          id: `pct-imp-${i}`,
+          nome: contratoImportado.plano,
+          contrato: contratoImportado,
+          sessoesRealizadas: sessoes,
+          criadoEm: new Date().toISOString().split("T")[0],
         },
+        ...obterPacotesCliente(alvo),
+      ];
+      await updateDoc(doc(db, "clientes", alvo.id), {
+        contrato: contratoImportado,
         sessoesRealizadas: sessoes,
+        pacotesCliente: pacotesAtualizados,
+        pacoteAtivoId: pacotesAtualizados[0].id,
         atualizadoEm: serverTimestamp(),
       });
       upd++;
@@ -1042,6 +1246,18 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], registrosMaqu
           >
             Auditar Duplicados
           </button>
+          {auditoriaDup && auditoriaDup.gruposRepetidos.length > 0 && (
+            <button
+              type="button"
+              onClick={mesclarDuplicadosPorCpf}
+              disabled={apagandoDup}
+              className="px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold"
+            >
+              {apagandoDup
+                ? "Mesclando..."
+                : `Agrupar Pacotes (${auditoriaDup.gruposRepetidos.length} CPFs)`}
+            </button>
+          )}
           {auditoriaDup && auditoriaDup.candidatosApagar.length > 0 && (
             <button
               type="button"
@@ -1300,6 +1516,7 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], registrosMaqu
     </div>
   );
 }
+
 function FormularioAnamnese({ dados, setDados, onSave, salvando, modoPublico = false, onCancel }) {
   const [aba, setAba] = useState(0);
   const abas = ["1. Dados", "2. Depilação", "3. Histórico", "4. Questionário", "5. Assinatura"];
@@ -1451,7 +1668,6 @@ function ViewAgenda({ clientes, atendentes }) {
         <button className="rounded-xl bg-teal-600 text-white font-bold">{editandoAgId ? "Salvar Alterações" : `Agendar em ${sala}`}</button>
       </form>
 
-      {/* Grade de 4 Colunas por Sala */}
       <div className="bg-white rounded-2xl border shadow-sm overflow-x-auto">
         <div className="px-4 py-3 border-b bg-slate-50 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-slate-800">Agenda por Salas ({formatarDataBR(dataFiltro)})</h3>
@@ -1628,7 +1844,7 @@ export default function App() {
     if (!user || modoCliente || modoContratoId) return;
     const unsubC = onSnapshot(query(collection(db, "clientes"), orderBy("criadoEm", "desc")), (s) => setClientes(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     const unsubP = onSnapshot(query(collection(db, "pacotes"), orderBy("criadoEm", "desc")), (s) => setPacotes(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
-    const unsubA = onSnapshot(query(collection(db, "atendentes"), orderBy("criadoEm", "desc")), (s) => setAtendentes(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
+    const unsubA = onSnapshot(query(collection(db, "atendentes"), orderBy("criadoEm", "desc")), (s) => setAtendentes(s.docs.map((d) => ({ id: d.id, ...d.data() }))) );
     const unsubX = onSnapshot(query(collection(db, "caixa"), orderBy("criadoEm", "desc")), (s) => setMovimentacoesCaixa(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     const unsubM = onSnapshot(query(collection(db, "maquinas"), orderBy("mes", "desc")), (s) => setRegistrosMaquinas(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     return () => { unsubC(); unsubP(); unsubA(); unsubX(); unsubM(); };
@@ -1723,12 +1939,29 @@ export default function App() {
             <div className="relative"><Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" /><input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nome, CPF ou celular..." className="w-full bg-white border rounded-xl pl-9 pr-3 py-2 text-sm" /></div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {clientesFiltrados.map((c) => {
-                const expirado = isPlanoExpirado(c.contrato?.validadeAte);
+                const pacotesCli = obterPacotesCliente(c);
+                const ativo = obterPacoteAtivo(c);
+                const expirado = isPlanoExpirado(ativo?.contrato?.validadeAte || c.contrato?.validadeAte);
                 return (
                   <div key={c.id} className={`bg-white rounded-2xl border p-4 space-y-2 ${expirado ? "border-rose-300" : "border-slate-200"}`}>
-                    <div className="flex items-start justify-between">
-                      <div><p className="font-bold text-sm text-slate-800">{c.nome}</p><p className="text-xs text-slate-500">{c.cpf || "Sem CPF"} • {c.celular}</p></div>
-                      {expirado && <button onClick={() => prolongarValidadeNoFirebase(c.id, c.nome, c.contrato?.validadeAte)} className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-[11px] font-bold flex items-center gap-1"><CalendarPlus className="w-3.5 h-3.5" /> Prolongar</button>}
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-bold text-sm text-slate-800">{c.nome}</p>
+                        <p className="text-xs text-slate-500">{c.cpf || "Sem CPF"} • {c.celular}</p>
+                        {pacotesCli.length > 0 && (
+                          <p className="text-[11px] text-teal-800 font-medium mt-1">
+                            {pacotesCli.length} pacote(s) • Ativo: {ativo?.nome || ativo?.contrato?.plano || "Pacote"}
+                          </p>
+                        )}
+                      </div>
+                      {expirado && (
+                        <button
+                          onClick={() => prolongarValidadeNoFirebase(c.id, c.nome, ativo?.contrato?.validadeAte || c.contrato?.validadeAte)}
+                          className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-[11px] font-bold flex items-center gap-1"
+                        >
+                          <CalendarPlus className="w-3.5 h-3.5" /> Prolongar
+                        </button>
+                      )}
                     </div>
                     <div className="flex justify-end gap-1.5 pt-2 border-t border-slate-100">
                       <button onClick={() => { setEditandoId(c.id); setFormDados({ ...criarFormularioVazio(), ...c }); setModalAberto(true); }} className="p-1.5 rounded-lg bg-slate-100 text-slate-700"><Edit3 className="w-4 h-4" /></button>
