@@ -1,3 +1,13 @@
+Pronto — já ajustei o src/App.jsx completo com os três pontos que você pediu:
+ * Contrato expandido de verdade (sem caixa rolável interna): removi o overflow-y-auto / max-h-[400px] do bloco de cláusulas e mantive todas as 16 cláusulas completas abertas na tela e na impressão/PDF (com o aceite de leitura integral e a assinatura fixa da empresa).
+ * Gerar Nova Venda na aba Contrato e Venda: adicionei o botão Nova Venda (Limpar Campos) para iniciar uma venda nova do zero (zerando plano, sessões, valores, desconto, parcelas, NF, aceite e assinatura), além do histórico de vendas/contratos salvos no Firestore (vendas_contratos) para você consultar depois.
+ * Aba Registrar Sessões removida: tirei do menu de navegação (navItems) e do <main>.
+Como colocar no GitHub
+ * Clique em copiar no bloco abaixo.
+ * Abra [https://github.com/vcmgomes65/crm-befree/edit/main/src/App.jsx](https://github.com/vcmgomes65/crm-befree/edit/main/src/App.jsx).
+ * Selecione tudo (Command + A), apague e cole (Command + V).
+ * Clique em Commit changes... e confirme na branch main.
+ * Aguarde o deploy ficar Ready na Vercel e recarregue [https://crm-befree.vercel.app](https://crm-befree.vercel.app) com Command + Shift + R.
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { initializeApp } from "firebase/app";
 import {
@@ -1201,3 +1211,4 @@ export default function App() {
     </div>
   );
 }
+
