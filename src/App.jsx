@@ -2030,9 +2030,8 @@ function ViewRegistrarSessoes({ clientes, atendentes }) {
     </div>
   );
 }
-
 // ==========================================
-// VIEW: AGENDA (4 COLUNAS + BUSCA + CORES POR STATUS)
+// VIEW: AGENDA (4 COLUNAS + BUSCA + EDITAR + FECHAMENTO AO CONCLUIR)
 // ==========================================
 function ViewAgenda({ clientes, atendentes }) {
   const hoje = new Date().toISOString().split("T")[0];
@@ -2042,6 +2041,9 @@ function ViewAgenda({ clientes, atendentes }) {
   const [mesFiltro, setMesFiltro] = useState(mesAtual);
   const [agendamentos, setAgendamentos] = useState([]);
   const [salvando, setSalvando] = useState(false);
+
+  // Estado de edição do agendamento
+  const [editandoAgId, setEditandoAgId] = useState(null);
 
   const [sala, setSala] = useState("SALA 01");
   const [buscaCliente, setBuscaCliente] = useState("");
@@ -2055,6 +2057,13 @@ function ViewAgenda({ clientes, atendentes }) {
   const [regiao, setRegiao] = useState("");
   const [tecnica, setTecnica] = useState(atendentes[0]?.nome || "Sara (Gerente)");
   const [obs, setObs] = useState("");
+
+  // Estado do modal de Fechamento (ao clicar em Concluído)
+  const [agFechamento, setAgFechamento] = useState(null);
+  const [fototipo, setFototipo] = useState("Fototipo III");
+  const [procedimentosFech, setProcedimentosFech] = useState([]);
+  const [obsFechamento, setObsFechamento] = useState("");
+  const [salvandoFech, setSalvandoFech] = useState(false);
 
   useEffect(() => {
     const q = query(collection(db, "agendamentos"), orderBy("data", "asc"));
@@ -2082,12 +2091,39 @@ function ViewAgenda({ clientes, atendentes }) {
     setMostrarSugestoes(false);
   };
 
-  const criarAgendamento = async (e) => {
+  const limparFormulario = () => {
+    setEditandoAgId(null);
+    setClienteId("");
+    setClienteNome("");
+    setBuscaCliente("");
+    setCelular("");
+    setRegiao("");
+    setObs("");
+  };
+
+  const iniciarEdicao = (a) => {
+    setEditandoAgId(a.id);
+    setSala(a.sala || "SALA 01");
+    setClienteId(a.clienteId || "");
+    setClienteNome(a.clienteNome || "");
+    setBuscaCliente(a.clienteNome || "");
+    setCelular(a.celular || "");
+    setData(a.data || hoje);
+    setHora(a.hora || "08:00");
+    setHoraFim(a.horaFim || "08:30");
+    setRegiao(a.regiao || "");
+    setTecnica(a.tecnica || atendentes[0]?.nome || "Sara (Gerente)");
+    setObs(a.observacao || "");
+    setMostrarSugestoes(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const salvarAgendamento = async (e) => {
     e.preventDefault();
     if (!clienteNome.trim() || !data || !hora) return;
     setSalvando(true);
     try {
-      await addDoc(collection(db, "agendamentos"), {
+      const payload = {
         sala: sala || "SALA 01",
         clienteId: clienteId || null,
         clienteNome: clienteNome.trim(),
@@ -2098,21 +2134,135 @@ function ViewAgenda({ clientes, atendentes }) {
         regiao: regiao.trim() || "Não informada",
         tecnica: tecnica.trim() || "Não informada",
         observacao: obs.trim(),
-        status: "Agendado",
-        criadoEm: serverTimestamp(),
-      });
-      setClienteId("");
-      setClienteNome("");
-      setBuscaCliente("");
-      setCelular("");
-      setRegiao("");
-      setObs("");
+      };
+      if (editandoAgId) {
+        await updateDoc(doc(db, "agendamentos", editandoAgId), {
+          ...payload,
+          atualizadoEm: serverTimestamp(),
+        });
+      } else {
+        await addDoc(collection(db, "agendamentos"), {
+          ...payload,
+          status: "Agendado",
+          criadoEm: serverTimestamp(),
+        });
+      }
+      limparFormulario();
       setDataFiltro(data);
       setMesFiltro(data.slice(0, 7));
     } catch (err) {
-      alert("Erro ao agendar: " + err.message);
+      alert("Erro ao salvar agendamento: " + err.message);
     } finally {
       setSalvando(false);
+    }
+  };
+
+  const abrirModalFechamento = (agendamento) => {
+    const areasTexto = (agendamento.regiao || "").trim();
+    const areasLista = areasTexto
+      ? areasTexto
+          .split(/[,;/]+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : ["Procedimento"];
+
+    const fechAntigo = agendamento.fechamento || {};
+    setFototipo(fechAntigo.fototipo || "Fototipo III");
+    setObsFechamento(fechAntigo.observacao || "");
+
+    if (Array.isArray(fechAntigo.procedimentos) && fechAntigo.procedimentos.length > 0) {
+      setProcedimentosFech(fechAntigo.procedimentos);
+    } else {
+      setProcedimentosFech(
+        areasLista.map((area) => ({
+          area,
+          tecnologia: "IPL",
+          energia: "0",
+          pulsos: "0",
+          usarVoucher: true,
+          desconto: "0",
+        }))
+      );
+    }
+    setAgFechamento(agendamento);
+  };
+
+  const alterarStatusAgendamento = (a, novoStatus) => {
+    if (novoStatus === "Concluído") {
+      abrirModalFechamento(a);
+      return;
+    }
+    updateDoc(doc(db, "agendamentos", a.id), { status: novoStatus });
+  };
+
+  const atualizarProcFech = (idx, campo, valor) => {
+    setProcedimentosFech((prev) =>
+      prev.map((item, i) => (i === idx ? { ...item, [campo]: valor } : item))
+    );
+  };
+
+  const clienteDoFechamento = useMemo(() => {
+    if (!agFechamento) return null;
+    if (agFechamento.clienteId) {
+      return clientes.find((c) => c.id === agFechamento.clienteId) || null;
+    }
+    const nomeNorm = (agFechamento.clienteNome || "").trim().toLowerCase();
+    return clientes.find((c) => (c.nome || "").trim().toLowerCase() === nomeNorm) || null;
+  }, [agFechamento, clientes]);
+
+  const salvarFechamento = async (e) => {
+    e.preventDefault();
+    if (!agFechamento) return;
+    setSalvandoFech(true);
+    try {
+      const totalPulsos = procedimentosFech.reduce(
+        (acc, p) => acc + (Number(p.pulsos) || 0),
+        0
+      );
+      const fechamentoData = {
+        fototipo,
+        procedimentos: procedimentosFech,
+        observacao: obsFechamento.trim(),
+        totalPulsos,
+        registradoEm: new Date().toISOString(),
+      };
+
+      await updateDoc(doc(db, "agendamentos", agFechamento.id), {
+        status: "Concluído",
+        fechamento: fechamentoData,
+        atualizadoEm: serverTimestamp(),
+      });
+
+      // Se encontrou a ficha do cliente, dá baixa automática no pacote e alimenta o relatório de pulsos
+      if (clienteDoFechamento) {
+        const realizadas = Array.isArray(clienteDoFechamento.sessoesRealizadas)
+          ? clienteDoFechamento.sessoesRealizadas
+          : [];
+        const resumoEnergia = procedimentosFech
+          .map((p) => `${p.area}: ${p.tecnologia} ${p.energia} J/cm² (${p.pulsos} pulsos)`)
+          .join(" | ");
+        const novaSessao = {
+          id: `fech-${agFechamento.id}-${Date.now()}`,
+          data: agFechamento.data || hoje,
+          profissional: agFechamento.tecnica || "Não informada",
+          regiao: procedimentosFech.map((p) => p.area).join(", "),
+          pulsos: totalPulsos,
+          potencia: resumoEnergia,
+          fototipo,
+          observacao: obsFechamento.trim() || "Baixa realizada via Agenda (Fechamento)",
+        };
+        await updateDoc(doc(db, "clientes", clienteDoFechamento.id), {
+          sessoesRealizadas: [novaSessao, ...realizadas],
+          atualizadoEm: serverTimestamp(),
+        });
+      }
+
+      setAgFechamento(null);
+      alert("Atendimento concluído e fechamento registrado com sucesso!");
+    } catch (err) {
+      alert("Erro ao salvar fechamento: " + err.message);
+    } finally {
+      setSalvandoFech(false);
     }
   };
 
@@ -2171,10 +2321,26 @@ function ViewAgenda({ clientes, atendentes }) {
   return (
     <div className="space-y-5">
       <form
-        onSubmit={criarAgendamento}
-        className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3 shadow-sm"
+        onSubmit={salvarAgendamento}
+        className={`bg-white rounded-2xl border p-4 sm:p-5 space-y-3 shadow-sm ${
+          editandoAgId ? "border-amber-400 ring-2 ring-amber-100" : "border-slate-200"
+        }`}
       >
-        <h2 className="text-base font-bold text-teal-800">Novo Agendamento</h2>
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-bold text-teal-800">
+            {editandoAgId ? "Editar Agendamento" : "Novo Agendamento"}
+          </h2>
+          {editandoAgId && (
+            <button
+              type="button"
+              onClick={limparFormulario}
+              className="text-xs font-semibold text-rose-600 hover:underline"
+            >
+              Cancelar edição
+            </button>
+          )}
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
           <div>
             <label className="block text-[11px] font-semibold text-slate-500 mb-1">
@@ -2318,7 +2484,7 @@ function ViewAgenda({ clientes, atendentes }) {
 
           <div className="sm:col-span-2">
             <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-              Áreas / Regiões
+              Áreas / Regiões (separe por vírgula)
             </label>
             <input
               type="text"
@@ -2341,14 +2507,27 @@ function ViewAgenda({ clientes, atendentes }) {
             />
           </div>
         </div>
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          {editandoAgId && (
+            <button
+              type="button"
+              onClick={limparFormulario}
+              className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+            >
+              Cancelar
+            </button>
+          )}
           <button
             type="submit"
             disabled={salvando || !clienteNome.trim()}
             className="flex items-center gap-1.5 px-5 py-2 rounded-xl bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 disabled:opacity-50"
           >
-            <Plus className="w-4 h-4" />
-            {salvando ? "Agendando..." : `Salvar em ${sala}`}
+            {editandoAgId ? <Save className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+            {salvando
+              ? "Salvando..."
+              : editandoAgId
+              ? "Salvar Alterações"
+              : `Salvar em ${sala}`}
           </button>
         </div>
       </form>
@@ -2511,6 +2690,14 @@ function ViewAgenda({ clientes, atendentes }) {
                                     {a.horaFim ? ` - ${a.horaFim}` : ""} • {a.tecnica}
                                   </p>
                                   <div className="flex items-center gap-1 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => iniciarEdicao(a)}
+                                      className="p-0.5 rounded bg-white/80 text-slate-700 hover:bg-white"
+                                      title="Editar agendamento"
+                                    >
+                                      <Edit3 className="w-3.5 h-3.5" />
+                                    </button>
                                     {zap && (
                                       <a
                                         href={zap}
@@ -2540,20 +2727,21 @@ function ViewAgenda({ clientes, atendentes }) {
                                 <p className="truncate">
                                   <strong>Áreas:</strong> {a.regiao}
                                 </p>
+                                {a.fechamento?.fototipo && (
+                                  <p className="text-[10px] font-semibold">
+                                    {a.fechamento.fototipo} • {a.fechamento.totalPulsos || 0} pulsos
+                                  </p>
+                                )}
                                 {a.observacao && (
                                   <p className="italic opacity-90 truncate">
                                     <strong>Obs.:</strong> {a.observacao}
                                   </p>
                                 )}
-                                <div className="pt-1">
+                                <div className="pt-1 flex gap-1">
                                   <select
                                     value={statusAtual}
-                                    onChange={(e) =>
-                                      updateDoc(doc(db, "agendamentos", a.id), {
-                                        status: e.target.value,
-                                      })
-                                    }
-                                    className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-slate-300 bg-white/95 w-full"
+                                    onChange={(e) => alterarStatusAgendamento(a, e.target.value)}
+                                    className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-slate-300 bg-white/95 flex-1"
                                   >
                                     <option value="Agendado">Agendado</option>
                                     <option value="Confirmado">Confirmado</option>
@@ -2561,6 +2749,16 @@ function ViewAgenda({ clientes, atendentes }) {
                                     <option value="Faltou">Faltou</option>
                                     <option value="Cancelado">Cancelado</option>
                                   </select>
+                                  {statusAtual === "Concluído" && (
+                                    <button
+                                      type="button"
+                                      onClick={() => abrirModalFechamento(a)}
+                                      className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/90 border border-teal-400 text-teal-900"
+                                      title="Abrir Fechamento"
+                                    >
+                                      Fech.
+                                    </button>
+                                  )}
                                 </div>
                               </div>
                             );
@@ -2650,6 +2848,218 @@ function ViewAgenda({ clientes, atendentes }) {
               );
             })}
           </div>
+        </div>
+      )}
+
+      {/* MODAL DE FECHAMENTO (AO CLICAR EM CONCLUÍDO) */}
+      {agFechamento && (
+        <div className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-3 overflow-y-auto">
+          <form
+            onSubmit={salvarFechamento}
+            className="bg-white w-full max-w-2xl rounded-2xl shadow-xl border border-slate-200 max-h-[92vh] overflow-y-auto p-5 space-y-5"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-teal-800">
+                  Fechamento do Atendimento
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {agFechamento.clienteNome} • {formatarDataBR(agFechamento.data)} às {agFechamento.hora}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAgFechamento(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Fototipo */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Fototipo
+              </label>
+              <select
+                value={fototipo}
+                onChange={(e) => setFototipo(e.target.value)}
+                className="w-full sm:w-64 border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold outline-none bg-slate-50"
+              >
+                <option value="Fototipo I">Fototipo I</option>
+                <option value="Fototipo II">Fototipo II</option>
+                <option value="Fototipo III">Fototipo III</option>
+                <option value="Fototipo IV">Fototipo IV</option>
+                <option value="Fototipo V">Fototipo V</option>
+                <option value="Fototipo VI">Fototipo VI</option>
+              </select>
+            </div>
+
+            {/* Informações do Procedimento por Área */}
+            <div className="space-y-3">
+              <h4 className="text-xs font-bold text-slate-700 uppercase border-b border-slate-100 pb-1">
+                Informações do Procedimento
+              </h4>
+
+              {procedimentosFech.map((proc, idx) => (
+                <div
+                  key={`${proc.area}-${idx}`}
+                  className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-800 uppercase">
+                      {proc.area}
+                    </span>
+                    <div className="flex items-center gap-4 text-xs">
+                      {["IPL", "Laser"].map((tec) => (
+                        <label key={tec} className="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700">
+                          <input
+                            type="radio"
+                            name={`tec-${idx}`}
+                            checked={proc.tecnologia === tec}
+                            onChange={() => atualizarProcFech(idx, "tecnologia", tec)}
+                            className="accent-teal-600"
+                          />
+                          {tec}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
+                        Energia (J/cm²)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        value={proc.energia}
+                        onChange={(e) => atualizarProcFech(idx, "energia", e.target.value)}
+                        className="w-full border border-slate-300 bg-white rounded-lg px-2.5 py-1.5 text-xs outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
+                        Número de Pulsos
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={proc.pulsos}
+                        onChange={(e) => atualizarProcFech(idx, "pulsos", e.target.value)}
+                        className="w-full border border-slate-300 bg-white rounded-lg px-2.5 py-1.5 text-xs outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Vouchers do Cliente */}
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold text-slate-700 uppercase border-b border-slate-100 pb-1">
+                Vouchers do Cliente
+              </h4>
+              {clienteDoFechamento && Number(clienteDoFechamento.contrato?.numSessoes) > 0 ? (
+                <div className="flex items-center gap-2 text-xs bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                  <span className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold">
+                    Disponível
+                  </span>
+                  <span className="font-semibold text-slate-800">
+                    {clienteDoFechamento.contrato?.plano || "Pacote"} — (
+                    {Array.isArray(clienteDoFechamento.sessoesRealizadas)
+                      ? clienteDoFechamento.sessoesRealizadas.length
+                      : 0}
+                    /{clienteDoFechamento.contrato?.numSessoes})
+                  </span>
+                </div>
+              ) : (
+                <p className="text-xs text-slate-400">
+                  Nenhum voucher/pacote vinculado automaticamente a este agendamento.
+                </p>
+              )}
+            </div>
+
+            {/* Pagamento / Voucher Qtd / Desconto */}
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold text-slate-700 uppercase border-b border-slate-100 pb-1">
+                Pagamento
+              </h4>
+              <div className="border border-slate-200 rounded-xl overflow-hidden">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="bg-slate-100 text-slate-600 border-b border-slate-200">
+                      <th className="py-2 px-3">Área</th>
+                      <th className="py-2 px-3 text-center">Voucher/Qtd</th>
+                      <th className="py-2 px-3">Desconto (R$)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {procedimentosFech.map((proc, idx) => (
+                      <tr key={`pag-${idx}`}>
+                        <td className="py-2 px-3 font-medium text-slate-800">{proc.area}</td>
+                        <td className="py-2 px-3 text-center">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(proc.usarVoucher)}
+                            onChange={(e) =>
+                              atualizarProcFech(idx, "usarVoucher", e.target.checked)
+                            }
+                            className="accent-teal-600 w-4 h-4"
+                          />
+                        </td>
+                        <td className="py-2 px-3">
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            value={proc.desconto}
+                            onChange={(e) =>
+                              atualizarProcFech(idx, "desconto", e.target.value)
+                            }
+                            className="w-24 border border-slate-300 rounded px-2 py-1 text-xs outline-none"
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                Observações do Fechamento
+              </label>
+              <textarea
+                rows={2}
+                placeholder="Reação da pele, recomendações, etc."
+                value={obsFechamento}
+                onChange={(e) => setObsFechamento(e.target.value)}
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs outline-none"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={() => setAgFechamento(null)}
+                className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={salvandoFech}
+                className="flex items-center gap-1.5 px-5 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold hover:bg-teal-700 disabled:opacity-50"
+              >
+                <Save className="w-4 h-4" />
+                {salvandoFech ? "Salvando..." : "Salvar Fechamento e Concluir"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
