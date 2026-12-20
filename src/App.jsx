@@ -1,15 +1,3 @@
-Aqui está o src/App.jsx completo e compilado com:
- * numSessoes: 0 por padrão em criarContratoVazio() (para que nenhum cliente novo ou importado fique com 12 sessões fantasma).
- * Botão Limpar 0/12 no cabeçalho (ao lado de Importar CSV e Importar Pacotes (CSV)), que percorre os clientes sem plano, sem assinatura, sem valor e sem sessões realizadas, mas com 12 sessões gravadas, e zera tudo para 0 de uma só vez.
- * Todas as restantes abas e funcionalidades mantidas na íntegra (Agenda em 4 colunas com cores por status e busca de cliente por nome, Clientes ordenados alfabeticamente, Registrar Sessões, Pacotes, Atendentes, Caixa, Relatórios e Link Público).
-Como aplicar de uma só vez no GitHub
- * Clique no ícone de copiar no canto superior direito do bloco de código abaixo.
- * Abra [https://github.com/vcmgomes65/crm-befree/blob/main/src/App.jsx](https://github.com/vcmgomes65/crm-befree/blob/main/src/App.jsx) no Chrome.
- * Clique no ícone de lápis (Edit this file).
- * Pressione Command + A → Delete → Command + V.
- * Clique no botão verde Commit changes... e confirme.
- * Aguarde cerca de 1 minuto, recarregue [https://crm-befree.vercel.app](https://crm-befree.vercel.app) com Command + Shift + R.
- * Clique no botão amarelo Limpar 0/12 no topo e confirme para zerar os 0/12 antigos.
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { initializeApp } from "firebase/app";
 import {
@@ -3193,4 +3181,3 @@ export default function App() {
     </div>
   );
 }
-
