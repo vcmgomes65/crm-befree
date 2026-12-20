@@ -1,3 +1,12 @@
+Aqui está o src/App.jsx completo e compilado com o botão Importar Pacotes (CSV) já incluído no cabeçalho, pronto para substituir de uma só vez direto no GitHub.
+Como aplicar
+ * Clique no ícone de copiar no canto superior direito do bloco de código abaixo.
+ * Abra [https://github.com/vcmgomes65/crm-befree/blob/main/src/App.jsx](https://github.com/vcmgomes65/crm-befree/blob/main/src/App.jsx) no Chrome.
+ * Clique no ícone de lápis (Edit this file).
+ * Pressione Command + A → Delete → Command + V.
+ * Clique no botão verde Commit changes... e confirme.
+ * Aguarde cerca de 1 minuto e recarregue [https://crm-befree.vercel.app](https://crm-befree.vercel.app) com Command + Shift + R.
+ * Clique no botão Importar Pacotes (CSV) no topo e escolha o ficheiro vouchers_limpo.csv.
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { initializeApp } from "firebase/app";
 import {
@@ -463,6 +472,175 @@ function BotaoImportarCSV({ clientesExistentes }) {
       >
         <Plus className="w-4 h-4" />
         {importando ? progresso || "Importando..." : "Importar CSV"}
+      </button>
+    </>
+  );
+}
+
+// ==========================================
+// BOTÃO: IMPORTAR PACOTES/VOUCHERS (CSV)
+// ==========================================
+function BotaoImportarPacotes({ clientesExistentes }) {
+  const [importando, setImportando] = useState(false);
+  const [progresso, setProgresso] = useState("");
+  const inputRef = useRef(null);
+
+  const soDigitos = (str) => (str || "").replace(/\D/g, "");
+  const normNome = (str) =>
+    (str || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toLowerCase();
+
+  const processarCSV = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setImportando(true);
+    setProgresso("Lendo vouchers...");
+
+    try {
+      const texto = await file.text();
+      const linhas = texto.split(/\r?\n/).filter((l) => l.trim().length > 0);
+      if (linhas.length < 2) {
+        alert("Ficheiro CSV vazio ou sem dados.");
+        return;
+      }
+
+      const sep = linhas[0].includes(";") ? ";" : ",";
+      const porCpf = {};
+      const porNome = {};
+      clientesExistentes.forEach((c) => {
+        const cpfD = soDigitos(c.cpf);
+        const nm = normNome(c.nome);
+        if (cpfD) {
+          if (!porCpf[cpfD]) porCpf[cpfD] = [];
+          porCpf[cpfD].push(c);
+        }
+        if (nm) {
+          if (!porNome[nm]) porNome[nm] = [];
+          porNome[nm].push(c);
+        }
+      });
+
+      let atualizados = 0;
+      let criados = 0;
+
+      for (let i = 1; i < linhas.length; i++) {
+        const cols = linhas[i]
+          .split(new RegExp(`${sep}(?=(?:[^"]*"[^"]*")*[^"]*$)`, "g"))
+          .map((v) => v.replace(/^"|"$/g, "").trim());
+
+        const [clienteNome, cpf, produto, realStr, totalStr, , , validadeIso] = cols;
+        if (!clienteNome) continue;
+
+        const realizadasQtd = Math.max(0, Number(realStr) || 0);
+        const totalQtd = Math.max(0, Number(totalStr) || 0);
+        const cpfDig = soDigitos(cpf);
+        const nomeNorm = normNome(clienteNome);
+
+        const candidatos = (cpfDig && porCpf[cpfDig]) || porNome[nomeNorm] || [];
+        const semPacote = candidatos.find(
+          (c) => !c.contrato?.plano && !(Number(c.contrato?.numSessoes) > 0)
+        );
+
+        const sessoesIniciais = Array.from({ length: realizadasQtd }, (_, idx) => ({
+          id: `imp-${Date.now()}-${i}-${idx}`,
+          data: "",
+          profissional: "Saldo Inicial (PDF)",
+          regiao: produto || "Pacote Importado",
+          pulsos: 0,
+          potencia: "",
+          observacao: "Importado do relatório de vouchers",
+        }));
+
+        const novoContrato = {
+          ...criarContratoVazio(),
+          plano: produto || "Pacote Importado",
+          servicos: produto || "",
+          numSessoes: totalQtd,
+          validadeAte: validadeIso || "",
+          dataContrato: new Date().toISOString().split("T")[0],
+          clienteNovo: false,
+        };
+
+        if (semPacote) {
+          await updateDoc(doc(db, "clientes", semPacote.id), {
+            contrato: novoContrato,
+            sessoesRealizadas: sessoesIniciais,
+            atualizadoEm: serverTimestamp(),
+          });
+          semPacote.contrato = novoContrato;
+          atualizados++;
+        } else {
+          const base = candidatos[0] || {};
+          const docRef = await addDoc(collection(db, "clientes"), {
+            ...criarFormularioVazio(),
+            nome: base.nome || clienteNome,
+            cpf: base.cpf || cpf || "",
+            celular: base.celular || "",
+            email: base.email || "",
+            cidade: base.cidade || "Mamanguape",
+            crmStatus: "Fechado",
+            anamneseStatus: base.anamneseStatus || "Pendente",
+            contrato: novoContrato,
+            sessoesRealizadas: sessoesIniciais,
+            observacoes: "Pacote importado via CSV (vouchers_limpo.csv)",
+            criadoEm: serverTimestamp(),
+            atualizadoEm: serverTimestamp(),
+          });
+          const novoObj = {
+            id: docRef.id,
+            nome: base.nome || clienteNome,
+            cpf: base.cpf || cpf || "",
+            contrato: novoContrato,
+          };
+          if (cpfDig) {
+            if (!porCpf[cpfDig]) porCpf[cpfDig] = [];
+            porCpf[cpfDig].push(novoObj);
+          }
+          if (nomeNorm) {
+            if (!porNome[nomeNorm]) porNome[nomeNorm] = [];
+            porNome[nomeNorm].push(novoObj);
+          }
+          criados++;
+        }
+
+        if (i % 10 === 0 || i === linhas.length - 1) {
+          setProgresso(`Pacotes: ${i}/${linhas.length - 1}`);
+        }
+      }
+
+      alert(
+        `Importação de pacotes concluída!\n• ${atualizados} fichas atualizadas\n• ${criados} pacotes adicionais/novos criados`
+      );
+    } catch (err) {
+      alert("Erro ao importar pacotes: " + err.message);
+    } finally {
+      setImportando(false);
+      setProgresso("");
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  };
+
+  return (
+    <>
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".csv"
+        className="hidden"
+        onChange={processarCSV}
+      />
+      <button
+        type="button"
+        disabled={importando}
+        onClick={() => inputRef.current?.click()}
+        className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-indigo-300 bg-indigo-50 text-indigo-800 text-xs font-semibold hover:bg-indigo-100 disabled:opacity-60"
+      >
+        <Package className="w-4 h-4" />
+        {importando ? progresso || "Importando..." : "Importar Pacotes (CSV)"}
       </button>
     </>
   );
@@ -2787,6 +2965,7 @@ export default function App() {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <BotaoImportarCSV clientesExistentes={clientes} />
+              <BotaoImportarPacotes clientesExistentes={clientes} />
               <button onClick={() => setModalLinkAberto(true)} className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-teal-200 bg-teal-50 text-teal-800 text-xs font-semibold hover:bg-teal-100">
                 <Link2 className="w-4 h-4" /> Link Público
               </button>
@@ -2948,3 +3127,4 @@ export default function App() {
     </div>
   );
 }
+
