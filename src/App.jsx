@@ -160,7 +160,20 @@ const FORMAS_PAGAMENTO = [
   "Recorrente",
 ];
 
-const SALAS_AGENDA = ["SALA 01", "SALA 02"];
+const SALAS_AGENDA = [
+  "SALA 01",
+  "ENCAIXES SALA 01",
+  "SALA 02",
+  "ENCAIXES SALA 02",
+];
+
+const STATUS_AGENDAMENTO_CORES = {
+  Agendado: "bg-sky-100 border-sky-300 text-sky-950",
+  Confirmado: "bg-emerald-100 border-emerald-300 text-emerald-950",
+  Concluído: "bg-teal-100 border-teal-400 text-teal-950",
+  Faltou: "bg-amber-100 border-amber-400 text-amber-950",
+  Cancelado: "bg-rose-100 border-rose-300 text-rose-950",
+};
 
 const HORARIOS_GRADE = [
   "07:00", "07:30", "08:00", "08:30", "09:00", "09:30",
@@ -1169,6 +1182,7 @@ function AbaSessoes({ dados, todosClientes = [] }) {
 // ==========================================
 function ViewRegistrarSessoes({ clientes, atendentes }) {
   const [clienteId, setClienteId] = useState("");
+  const [buscaCli, setBuscaCli] = useState("");
   const [data, setData] = useState(new Date().toISOString().split("T")[0]);
   const [tecnica, setTecnica] = useState(atendentes[0]?.nome || "Sara (Gerente)");
   const [area, setArea] = useState("");
@@ -1176,6 +1190,19 @@ function ViewRegistrarSessoes({ clientes, atendentes }) {
   const [potencia, setPotencia] = useState("");
   const [observacoes, setObservacoes] = useState("");
   const [salvando, setSalvando] = useState(false);
+
+  useEffect(() => {
+    if (!tecnica && atendentes.length > 0) setTecnica(atendentes[0].nome);
+  }, [atendentes, tecnica]);
+
+  const clientesOrdenados = useMemo(() => {
+    return [...clientes]
+      .sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt-BR"))
+      .filter((c) => {
+        if (!buscaCli.trim()) return true;
+        return `${c.nome} ${c.celular} ${c.cpf}`.toLowerCase().includes(buscaCli.toLowerCase());
+      });
+  }, [clientes, buscaCli]);
 
   const clienteSelecionado = clientes.find((c) => c.id === clienteId);
 
@@ -1228,15 +1255,25 @@ function ViewRegistrarSessoes({ clientes, atendentes }) {
             Registrar Sessão Feita
           </h2>
           <p className="text-xs text-slate-500">
-            Dê baixa na sessão realizada para abater automaticamente do pacote do cliente.
+            Dê baixa na sessão realizada para abater automaticamente do pacote do cliente e alimentar o relatório de pulsos por técnica.
           </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="sm:col-span-2">
-            <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-              Cliente / Pacote *
+          <div className="sm:col-span-2 space-y-2">
+            <label className="block text-[11px] font-semibold text-slate-500">
+              Buscar e Selecionar Cliente / Pacote *
             </label>
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                placeholder="Digite o nome para filtrar a lista..."
+                value={buscaCli}
+                onChange={(e) => setBuscaCli(e.target.value)}
+                className="w-full border border-slate-300 rounded-lg pl-8 pr-3 py-1.5 text-xs outline-none"
+              />
+            </div>
             <select
               required
               value={clienteId}
@@ -1244,7 +1281,7 @@ function ViewRegistrarSessoes({ clientes, atendentes }) {
               className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs outline-none"
             >
               <option value="">— Selecione o cliente —</option>
-              {clientes.map((c) => {
+              {clientesOrdenados.map((c) => {
                 const compradas = Number(c.contrato?.numSessoes) || 0;
                 const feitas = Array.isArray(c.sessoesRealizadas)
                   ? c.sessoesRealizadas.length
@@ -1399,18 +1436,20 @@ function ViewRegistrarSessoes({ clientes, atendentes }) {
 }
 
 // ==========================================
-// VIEW: AGENDA (DUAS AGENDAS: SALA 01 E SALA 02)
+// VIEW: AGENDA (4 COLUNAS + BUSCA + CORES POR STATUS)
 // ==========================================
 function ViewAgenda({ clientes, atendentes }) {
   const hoje = new Date().toISOString().split("T")[0];
   const mesAtual = hoje.slice(0, 7);
-  const [modoVisao, setModoVisao] = useState("dia"); // "dia" | "mes"
+  const [modoVisao, setModoVisao] = useState("dia");
   const [dataFiltro, setDataFiltro] = useState(hoje);
   const [mesFiltro, setMesFiltro] = useState(mesAtual);
   const [agendamentos, setAgendamentos] = useState([]);
   const [salvando, setSalvando] = useState(false);
 
   const [sala, setSala] = useState("SALA 01");
+  const [buscaCliente, setBuscaCliente] = useState("");
+  const [mostrarSugestoes, setMostrarSugestoes] = useState(false);
   const [clienteId, setClienteId] = useState("");
   const [clienteNome, setClienteNome] = useState("");
   const [celular, setCelular] = useState("");
@@ -1429,14 +1468,22 @@ function ViewAgenda({ clientes, atendentes }) {
     return unsub;
   }, []);
 
-  const selecionarCliente = (id) => {
-    setClienteId(id);
-    const enc = clientes.find((c) => c.id === id);
-    if (enc) {
-      setClienteNome(enc.nome || "");
-      setCelular(enc.celular || "");
-      setRegiao(enc.contrato?.servicos || "");
-    }
+  const sugestoesClientes = useMemo(() => {
+    const termo = buscaCliente.trim().toLowerCase();
+    if (!termo) return [];
+    return [...clientes]
+      .sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt-BR"))
+      .filter((c) => `${c.nome} ${c.celular} ${c.cpf}`.toLowerCase().includes(termo))
+      .slice(0, 12);
+  }, [clientes, buscaCliente]);
+
+  const selecionarCliente = (cliente) => {
+    setClienteId(cliente.id);
+    setClienteNome(cliente.nome || "");
+    setCelular(cliente.celular || "");
+    setRegiao(cliente.contrato?.servicos || "");
+    setBuscaCliente(cliente.nome || "");
+    setMostrarSugestoes(false);
   };
 
   const criarAgendamento = async (e) => {
@@ -1460,6 +1507,7 @@ function ViewAgenda({ clientes, atendentes }) {
       });
       setClienteId("");
       setClienteNome("");
+      setBuscaCliente("");
       setCelular("");
       setRegiao("");
       setObs("");
@@ -1549,23 +1597,43 @@ function ViewAgenda({ clientes, atendentes }) {
               ))}
             </select>
           </div>
-          <div className="sm:col-span-2">
+
+          <div className="sm:col-span-2 relative">
             <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-              Selecionar Cliente Cadastrado
+              Buscar Cliente por Nome (preenche automático)
             </label>
-            <select
-              value={clienteId}
-              onChange={(e) => selecionarCliente(e.target.value)}
-              className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs outline-none"
-            >
-              <option value="">— Escolher cliente ou digitar abaixo —</option>
-              {clientes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nome} {c.celular ? `(${c.celular})` : ""}
-                </option>
-              ))}
-            </select>
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                placeholder="Digite o nome da cliente..."
+                value={buscaCliente}
+                onFocus={() => setMostrarSugestoes(true)}
+                onChange={(e) => {
+                  setBuscaCliente(e.target.value);
+                  setClienteNome(e.target.value);
+                  setMostrarSugestoes(true);
+                }}
+                className="w-full border border-slate-300 rounded-lg pl-8 pr-3 py-2 text-xs outline-none focus:ring-2 focus:ring-teal-500"
+              />
+            </div>
+            {mostrarSugestoes && sugestoesClientes.length > 0 && (
+              <div className="absolute z-30 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-56 overflow-y-auto divide-y divide-slate-100">
+                {sugestoesClientes.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => selecionarCliente(c)}
+                    className="w-full text-left px-3 py-2 hover:bg-teal-50 text-xs flex justify-between gap-2"
+                  >
+                    <span className="font-semibold text-slate-800">{c.nome}</span>
+                    <span className="text-slate-500">{c.celular}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
+
           <div>
             <label className="block text-[11px] font-semibold text-slate-500 mb-1">
               Técnica
@@ -1685,10 +1753,19 @@ function ViewAgenda({ clientes, atendentes }) {
             className="flex items-center gap-1.5 px-5 py-2 rounded-xl bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 disabled:opacity-50"
           >
             <Plus className="w-4 h-4" />
-            {salvando ? "Agendando..." : `Salvar na ${sala}`}
+            {salvando ? "Agendando..." : `Salvar em ${sala}`}
           </button>
         </div>
       </form>
+
+      {/* Legenda de Cores por Situação */}
+      <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+        {Object.entries(STATUS_AGENDAMENTO_CORES).map(([st, cls]) => (
+          <span key={st} className={`px-2.5 py-1 rounded-full border ${cls}`}>
+            {st}
+          </span>
+        ))}
+      </div>
 
       {/* Barra de Navegação Dia / Mês */}
       <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-3">
@@ -1702,7 +1779,7 @@ function ViewAgenda({ clientes, atendentes }) {
                 : "text-slate-600"
             }`}
           >
-            Agenda Diária (2 Salas)
+            Agenda Diária (4 Colunas)
           </button>
           <button
             type="button"
@@ -1757,7 +1834,7 @@ function ViewAgenda({ clientes, atendentes }) {
         )}
       </div>
 
-      {/* VISÃO DIÁRIA EM 2 AGENDAS LADO A LADO (IGUAL À FOTO) */}
+      {/* VISÃO DIÁRIA EM 4 COLUNAS */}
       {modoVisao === "dia" && (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
           <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
@@ -1769,9 +1846,8 @@ function ViewAgenda({ clientes, atendentes }) {
             </span>
           </div>
 
-          <div className="min-w-[700px]">
-            {/* Cabeçalho das Colunas */}
-            <div className="grid grid-cols-[72px_1fr_1fr] border-b border-slate-200 bg-slate-100/70">
+          <div className="min-w-[1040px]">
+            <div className="grid grid-cols-[68px_1fr_1fr_1fr_1fr] border-b border-slate-200 bg-slate-100/70">
               <div className="p-2 text-center text-[11px] font-bold text-slate-500 border-r border-slate-200">
                 Hora
               </div>
@@ -1779,20 +1855,17 @@ function ViewAgenda({ clientes, atendentes }) {
                 <div
                   key={nomeSala}
                   className={`p-2.5 text-center text-xs font-bold tracking-wide ${
-                    idx === 0
-                      ? "text-teal-900 border-r border-slate-200"
-                      : "text-amber-900"
-                  }`}
+                    idx < SALAS_AGENDA.length - 1 ? "border-r border-slate-200" : ""
+                  } ${nomeSala.includes("ENCAIXES") ? "text-amber-900 bg-amber-50/50" : "text-teal-900"}`}
                 >
                   {nomeSala}
                 </div>
               ))}
             </div>
 
-            {/* Linhas de Horário */}
             <div className="divide-y divide-slate-200">
               {HORARIOS_GRADE.map((slot) => {
-                const slotPrefix = slot.slice(0, 2); // ex: "08"
+                const slotPrefix = slot.slice(0, 2);
                 const ehCheia = slot.endsWith(":00");
                 const daSala = (nomeSala) =>
                   listaDoDia.filter((a) => {
@@ -1805,106 +1878,104 @@ function ViewAgenda({ clientes, atendentes }) {
                     return h.startsWith(`${slotPrefix}:`) && Number(h.slice(3, 5)) >= 30;
                   });
 
-                const s1 = daSala("SALA 01");
-                const s2 = daSala("SALA 02");
-
                 return (
                   <div
                     key={slot}
-                    className="grid grid-cols-[72px_1fr_1fr] min-h-[54px]"
+                    className="grid grid-cols-[68px_1fr_1fr_1fr_1fr] min-h-[54px]"
                   >
-                    <div className="p-2 text-right pr-3 text-[11px] font-semibold text-slate-500 border-r border-slate-200 bg-slate-50/50">
+                    <div className="p-2 text-right pr-2.5 text-[11px] font-semibold text-slate-500 border-r border-slate-200 bg-slate-50/50">
                       {slot}
                     </div>
 
-                    {[s1, s2].map((itensSala, idx) => (
-                      <div
-                        key={idx}
-                        className={`p-1.5 space-y-1.5 ${
-                          idx === 0
-                            ? "border-r border-slate-200 bg-white"
-                            : "bg-amber-50/20"
-                        }`}
-                      >
-                        {itensSala.map((a) => {
-                          const zap = formatarWhatsAppLink(
-                            a.celular,
-                            `Olá ${a.clienteNome}! Lembrete do seu horário na Befree Mamanguape (${a.sala || "SALA 01"}) em ${a.data
-                              .split("-")
-                              .reverse()
-                              .join("/")} às ${a.hora} (${a.regiao}). Podemos confirmar?`
-                          );
-                          return (
-                            <div
-                              key={a.id}
-                              className={`rounded-lg border p-2 text-[11px] space-y-0.5 shadow-sm ${
-                                idx === 0
-                                  ? "bg-rose-100/90 border-rose-300 text-rose-950"
-                                  : "bg-amber-100/90 border-amber-300 text-amber-950"
-                              }`}
-                            >
-                              <div className="flex items-start justify-between gap-2">
-                                <p className="font-bold">
-                                  {a.hora}
-                                  {a.horaFim ? ` - ${a.horaFim}` : ""} • Técnica:{" "}
-                                  {a.tecnica}
-                                </p>
-                                <div className="flex items-center gap-1 shrink-0">
-                                  {zap && (
-                                    <a
-                                      href={zap}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="p-1 rounded bg-white/70 text-emerald-700 hover:bg-white"
-                                      title="Confirmar no WhatsApp"
+                    {SALAS_AGENDA.map((nomeSala, idx) => {
+                      const itensSala = daSala(nomeSala);
+                      return (
+                        <div
+                          key={nomeSala}
+                          className={`p-1.5 space-y-1.5 ${
+                            idx < SALAS_AGENDA.length - 1 ? "border-r border-slate-200" : ""
+                          } ${nomeSala.includes("ENCAIXES") ? "bg-amber-50/15" : "bg-white"}`}
+                        >
+                          {itensSala.map((a) => {
+                            const statusAtual = a.status || "Agendado";
+                            const corCard =
+                              STATUS_AGENDAMENTO_CORES[statusAtual] ||
+                              STATUS_AGENDAMENTO_CORES.Agendado;
+                            const zap = formatarWhatsAppLink(
+                              a.celular,
+                              `Olá ${a.clienteNome}! Lembrete do seu horário na Befree Mamanguape (${a.sala || "SALA 01"}) em ${a.data
+                                .split("-")
+                                .reverse()
+                                .join("/")} às ${a.hora} (${a.regiao}). Podemos confirmar?`
+                            );
+                            return (
+                              <div
+                                key={a.id}
+                                className={`rounded-lg border p-2 text-[11px] space-y-0.5 shadow-sm ${corCard}`}
+                              >
+                                <div className="flex items-start justify-between gap-1">
+                                  <p className="font-bold leading-tight">
+                                    {a.hora}
+                                    {a.horaFim ? ` - ${a.horaFim}` : ""} • {a.tecnica}
+                                  </p>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    {zap && (
+                                      <a
+                                        href={zap}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="p-0.5 rounded bg-white/80 text-emerald-700 hover:bg-white"
+                                        title="Confirmar no WhatsApp"
+                                      >
+                                        <MessageCircle className="w-3.5 h-3.5" />
+                                      </a>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        window.confirm("Remover agendamento?") &&
+                                        deleteDoc(doc(db, "agendamentos", a.id))
+                                      }
+                                      className="p-0.5 rounded bg-white/80 text-rose-700 hover:bg-white"
+                                      title="Excluir"
                                     >
-                                      <MessageCircle className="w-3.5 h-3.5" />
-                                    </a>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      window.confirm("Remover agendamento?") &&
-                                      deleteDoc(doc(db, "agendamentos", a.id))
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+                                <p className="font-bold text-xs truncate">{a.clienteNome}</p>
+                                {a.celular && <p className="opacity-80">{a.celular}</p>}
+                                <p className="truncate">
+                                  <strong>Áreas:</strong> {a.regiao}
+                                </p>
+                                {a.observacao && (
+                                  <p className="italic opacity-90 truncate">
+                                    <strong>Obs.:</strong> {a.observacao}
+                                  </p>
+                                )}
+                                <div className="pt-1">
+                                  <select
+                                    value={statusAtual}
+                                    onChange={(e) =>
+                                      updateDoc(doc(db, "agendamentos", a.id), {
+                                        status: e.target.value,
+                                      })
                                     }
-                                    className="p-1 rounded bg-white/70 text-rose-700 hover:bg-white"
-                                    title="Excluir"
+                                    className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-slate-300 bg-white/95 w-full"
                                   >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
+                                    <option value="Agendado">Agendado</option>
+                                    <option value="Confirmado">Confirmado</option>
+                                    <option value="Concluído">Concluído</option>
+                                    <option value="Faltou">Faltou</option>
+                                    <option value="Cancelado">Cancelado</option>
+                                  </select>
                                 </div>
                               </div>
-                              <p className="font-bold text-xs">{a.clienteNome}</p>
-                              <p>
-                                <strong>Áreas:</strong> {a.regiao}
-                              </p>
-                              {a.observacao && (
-                                <p className="italic opacity-90">
-                                  <strong>Obs.:</strong> {a.observacao}
-                                </p>
-                              )}
-                              <div className="pt-1">
-                                <select
-                                  value={a.status || "Agendado"}
-                                  onChange={(e) =>
-                                    updateDoc(doc(db, "agendamentos", a.id), {
-                                      status: e.target.value,
-                                    })
-                                  }
-                                  className="text-[10px] font-semibold px-2 py-0.5 rounded border border-slate-300 bg-white/90"
-                                >
-                                  <option value="Agendado">Agendado</option>
-                                  <option value="Confirmado">Confirmado</option>
-                                  <option value="Concluído">Concluído</option>
-                                  <option value="Faltou">Faltou</option>
-                                  <option value="Cancelado">Cancelado</option>
-                                </select>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ))}
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
                   </div>
                 );
               })}
@@ -2073,7 +2144,7 @@ function ViewPacotes({ pacotes }) {
 }
 
 // ==========================================
-// VIEW: ATENDENTES
+// VIEW: ATENDENTES (CADASTRAR E ELIMINAR)
 // ==========================================
 function ViewAtendentes({ atendentes }) {
   const [nome, setNome] = useState("");
@@ -2147,7 +2218,14 @@ function ViewAtendentes({ atendentes }) {
                 <button type="button" onClick={() => updateDoc(doc(db, "atendentes", a.id), { ativo: a.ativo === false })} className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200">
                   {a.ativo !== false ? "Desativar" : "Ativar"}
                 </button>
-                <button type="button" onClick={() => window.confirm(`Excluir "${a.nome}"?`) && deleteDoc(doc(db, "atendentes", a.id))} className="p-2 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100"><Trash2 className="w-4 h-4" /></button>
+                <button
+                  type="button"
+                  onClick={() => window.confirm(`Deseja eliminar a atendente "${a.nome}"?`) && deleteDoc(doc(db, "atendentes", a.id))}
+                  className="p-2 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100"
+                  title="Eliminar atendente"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
               </div>
             </div>
           ))
@@ -2272,7 +2350,7 @@ function ViewCaixa({ movimentacoes = [] }) {
 // ==========================================
 // VIEW: CENTRAL DE RELATÓRIOS
 // ==========================================
-function ViewRelatorios({ clientes }) {
+function ViewRelatorios({ clientes, atendentes = [] }) {
   const [subAba, setSubAba] = useState("contratos");
   const mesAtual = new Date().toISOString().slice(0, 7);
   const [mesSelecionado, setMesSelecionado] = useState(mesAtual);
@@ -2329,7 +2407,11 @@ function ViewRelatorios({ clientes }) {
     return lista.sort((a, b) => b.data.localeCompare(a.data));
   }, [clientes]);
 
-  const tecnicasUnicas = useMemo(() => ["Todas", ...Array.from(new Set(todasSessoes.map((s) => s.profissional))).sort()], [todasSessoes]);
+  const tecnicasUnicas = useMemo(() => {
+    const nomesAtendentes = atendentes.map((a) => (a.nome || "").trim()).filter(Boolean);
+    const nomesSessoes = todasSessoes.map((s) => s.profissional).filter(Boolean);
+    return ["Todas", ...Array.from(new Set([...nomesAtendentes, ...nomesSessoes])).sort((a, b) => a.localeCompare(b, "pt-BR"))];
+  }, [todasSessoes, atendentes]);
 
   const sessoesFiltradas = useMemo(() => {
     return todasSessoes.filter((s) => (!mesSelecionado || s.data.startsWith(mesSelecionado)) && (filtroTecnica === "Todas" || s.profissional === filtroTecnica));
@@ -2628,10 +2710,12 @@ export default function App() {
   const linkPublico = `${window.location.origin}${window.location.pathname}?modo=cliente`;
 
   const clientesFiltrados = useMemo(() => {
-    return clientes.filter((c) => {
-      const texto = `${c.nome} ${c.cpf} ${c.celular} ${c.email}`.toLowerCase();
-      return texto.includes(busca.toLowerCase()) && (filtroStatus === "Todos" || c.crmStatus === filtroStatus) && (!filtroAlerta || verificarAlertas(c).length > 0);
-    });
+    return clientes
+      .filter((c) => {
+        const texto = `${c.nome} ${c.cpf} ${c.celular} ${c.email}`.toLowerCase();
+        return texto.includes(busca.toLowerCase()) && (filtroStatus === "Todos" || c.crmStatus === filtroStatus) && (!filtroAlerta || verificarAlertas(c).length > 0);
+      })
+      .sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt-BR"));
   }, [clientes, busca, filtroStatus, filtroAlerta]);
 
   if (modoCliente) {
@@ -2730,13 +2814,13 @@ export default function App() {
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-4 py-5">
+      <main className="max-w-7xl mx-auto px-4 py-5">
         {abaAtiva === "agenda" && <ViewAgenda clientes={clientes} atendentes={atendentes} />}
         {abaAtiva === "registrar_sessoes" && <ViewRegistrarSessoes clientes={clientes} atendentes={atendentes} />}
         {abaAtiva === "pacotes" && <ViewPacotes pacotes={pacotes} />}
         {abaAtiva === "atendentes" && <ViewAtendentes atendentes={atendentes} />}
         {abaAtiva === "caixa" && <ViewCaixa movimentacoes={movimentacoesCaixa} />}
-        {abaAtiva === "relatorios" && <ViewRelatorios clientes={clientes} />}
+        {abaAtiva === "relatorios" && <ViewRelatorios clientes={clientes} atendentes={atendentes} />}
 
         {abaAtiva === "clientes" && (
           <div className="space-y-5">
