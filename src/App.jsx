@@ -47,6 +47,7 @@ import {
   BellRing,
   ShieldCheck,
   RotateCcw,
+  PackagePlus,
 } from "lucide-react";
 
 const firebaseConfig = {
@@ -109,7 +110,7 @@ const HORARIOS_GRADE = [
 const STATUS_AGENDAMENTO_CORES = {
   Agendado: "bg-sky-100 border-sky-300 text-sky-950",
   Confirmado: "bg-emerald-100 border-emerald-300 text-emerald-950",
-  Concluído: "bg-teal-100 border-teal-400 text-teal-950",
+  Concluído: "bg-purple-100 border-purple-400 text-purple-950",
   Faltou: "bg-amber-100 border-amber-400 text-amber-950",
   Cancelado: "bg-rose-100 border-rose-300 text-rose-950",
 };
@@ -182,6 +183,9 @@ const CLAUSULAS_CONTRATO = [
 ];
 
 const soDigitos = (str) => (str || "").replace(/\D/g, "");
+const normalizarTexto = (txt = "") =>
+  txt.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
 const criarContratoVazio = () => ({
   plano: "", validadeAte: "", servicos: "", numSessoes: 0, valorUnitario: 0,
   desconto: 0, formaPagamento: "PIX", parcelas: 1,
@@ -1051,6 +1055,249 @@ function ViewContratoVenda({ clientes, pacotes }) {
   );
 }
 
+function ViewAcrescentarPacote({ clientes, userEmail }) {
+  const hoje = new Date().toISOString().split("T")[0];
+  const [buscaCli, setBuscaCli] = useState("");
+  const [clienteId, setClienteId] = useState(clientes[0]?.id || "");
+  const [area, setArea] = useState("");
+  const [sessoesAdicionais, setSessoesAdicionais] = useState(1);
+  const [dataLancamento, setDataLancamento] = useState(hoje);
+  const [observacao, setObservacao] = useState("");
+  const [salvando, setSalvando] = useState(false);
+  const [acrescimos, setAcrescimos] = useState([]);
+
+  useEffect(() => {
+    const unsub = onSnapshot(
+      query(collection(db, "acrescimos_pacotes"), orderBy("criadoEm", "desc")),
+      (s) => setAcrescimos(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+    );
+    return unsub;
+  }, []);
+
+  const clientesFiltrados = useMemo(
+    () =>
+      [...clientes]
+        .sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt-BR"))
+        .filter(
+          (c) =>
+            !buscaCli.trim() ||
+            normalizarTexto(`${c.nome || ""} ${c.cpf || ""} ${c.celular || ""}`).includes(
+              normalizarTexto(buscaCli)
+            )
+        ),
+    [clientes, buscaCli]
+  );
+
+  useEffect(() => {
+    if (!clientesFiltrados.length) return;
+    if (!clientesFiltrados.some((c) => c.id === clienteId)) {
+      setClienteId(clientesFiltrados[0].id);
+    }
+  }, [clientesFiltrados, clienteId]);
+
+  const clienteSelecionado = clientes.find((c) => c.id === clienteId) || null;
+
+  const handleAcrescentar = async (e) => {
+    e.preventDefault();
+    if (!clienteSelecionado) return alert("Selecione uma cliente.");
+    const qtd = Math.max(1, Number(sessoesAdicionais) || 0);
+    const areaLimpa = area.trim() || "Área";
+
+    setSalvando(true);
+    try {
+      const listaAtual = obterPacotesCliente(clienteSelecionado);
+      const alvoId = clienteSelecionado.pacoteAtivoId || listaAtual[0]?.id || `pct-${Date.now()}`;
+      const existente = listaAtual.find((p) => p.id === alvoId);
+
+      const contratoBase = existente?.contrato || clienteSelecionado.contrato || criarContratoVazio();
+      const servicosAtual = (contratoBase.servicos || "").trim();
+      const servicosAtualizados = servicosAtual
+        ? normalizarTexto(servicosAtual).includes(normalizarTexto(areaLimpa))
+          ? servicosAtual
+          : `${servicosAtual}, ${areaLimpa}`
+        : areaLimpa;
+
+      const contratoAtualizado = {
+        ...contratoBase,
+        plano: contratoBase.plano || `Pacote ${areaLimpa}`,
+        servicos: servicosAtualizados,
+        numSessoes: (Number(contratoBase.numSessoes) || 0) + qtd,
+        assinaturaEmpresa: contratoBase.assinaturaEmpresa || ASSINATURA_EMPRESA_SVG,
+      };
+
+      const novaLista = existente
+        ? listaAtual.map((p) =>
+            p.id === alvoId
+              ? {
+                  ...p,
+                  nome: p.nome || contratoAtualizado.plano,
+                  contrato: contratoAtualizado,
+                }
+              : p
+          )
+        : [
+            {
+              id: alvoId,
+              nome: contratoAtualizado.plano,
+              contrato: contratoAtualizado,
+              sessoesRealizadas: clienteSelecionado.sessoesRealizadas || [],
+              criadoEm: dataLancamento || hoje,
+            },
+            ...listaAtual,
+          ];
+
+      await updateDoc(doc(db, "clientes", clienteSelecionado.id), {
+        pacotesCliente: novaLista,
+        pacoteAtivoId: alvoId,
+        contrato: contratoAtualizado,
+        atualizadoEm: serverTimestamp(),
+      });
+
+      const mesRef = (dataLancamento || hoje).slice(0, 7);
+      await addDoc(collection(db, "acrescimos_pacotes"), {
+        clienteId: clienteSelecionado.id,
+        clienteNome: clienteSelecionado.nome || "",
+        area: areaLimpa,
+        sessoesAdicionadas: qtd,
+        data: dataLancamento || hoje,
+        mes: mesRef,
+        observacao: observacao.trim(),
+        semValor: true,
+        responsavel: userEmail || "Sistema",
+        criadoEm: serverTimestamp(),
+      });
+
+      setArea("");
+      setSessoesAdicionais(1);
+      setObservacao("");
+      alert(`Adicionadas ${qtd} sessão(ões) em ${areaLimpa} para ${clienteSelecionado.nome} (sem valor).`);
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <form
+        onSubmit={handleAcrescentar}
+        className="bg-white rounded-2xl border p-4 sm:p-5 space-y-4 shadow-sm text-xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-teal-800 flex items-center gap-1.5">
+              <PackagePlus className="w-5 h-5" /> Acrescentar Pacote / Sessões (Sem Valor)
+            </h2>
+            <p className="text-[11px] text-slate-500">
+              Adiciona sessões por área na ficha da cliente sem gerar cobrança, venda ou movimento no Caixa.
+            </p>
+          </div>
+          <span className="px-3 py-1 rounded-full bg-purple-100 text-purple-900 font-bold text-[11px]">
+            Sem Valor Gerado
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <label className="font-semibold text-slate-600">Buscar cliente</label>
+            <input
+              value={buscaCli}
+              onChange={(e) => setBuscaCli(e.target.value)}
+              placeholder="Nome, CPF ou celular..."
+              className="w-full border rounded-lg px-3 py-2"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="font-semibold text-slate-600">Cliente *</label>
+            <select
+              value={clienteId}
+              onChange={(e) => setClienteId(e.target.value)}
+              className="w-full border rounded-lg px-3 py-2 bg-white"
+            >
+              {clientesFiltrados.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nome} {c.cpf ? `• ${c.cpf}` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <div className="sm:col-span-2 space-y-1">
+            <label className="font-semibold text-slate-600">Área / Região *</label>
+            <input
+              required
+              value={area}
+              onChange={(e) => setArea(e.target.value)}
+              placeholder="Ex.: Axilas, Virilha, Buço"
+              className="w-full border rounded-lg px-3 py-2"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="font-semibold text-slate-600">Quantas sessões *</label>
+            <input
+              type="number"
+              min="1"
+              required
+              value={sessoesAdicionais}
+              onChange={(e) => setSessoesAdicionais(Math.max(1, Number(e.target.value) || 1))}
+              className="w-full border rounded-lg px-3 py-2 font-bold text-teal-900"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="font-semibold text-slate-600">Data</label>
+            <input
+              type="date"
+              value={dataLancamento}
+              onChange={(e) => setDataLancamento(e.target.value)}
+              className="w-full border rounded-lg px-3 py-2"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <label className="font-semibold text-slate-600">Observação (opcional)</label>
+          <input
+            value={observacao}
+            onChange={(e) => setObservacao(e.target.value)}
+            placeholder="Ex.: Bonificação, cortesia ou reposição"
+            className="w-full border rounded-lg px-3 py-2"
+          />
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={salvando || !clienteSelecionado}
+            className="px-5 py-2.5 rounded-xl bg-teal-600 text-white font-bold disabled:opacity-50 flex items-center gap-1.5"
+          >
+            <Save className="w-4 h-4" /> {salvando ? "Adicionando..." : "Acrescentar Sessões"}
+          </button>
+        </div>
+      </form>
+
+      <div className="bg-white rounded-2xl border p-4 space-y-2 text-xs">
+        <h3 className="font-bold text-slate-800">Últimos Acréscimos Sem Valor</h3>
+        {acrescimos.length === 0 ? (
+          <p className="text-slate-500">Nenhum acréscimo registrado ainda.</p>
+        ) : (
+          <div className="divide-y">
+            {acrescimos.slice(0, 15).map((item) => (
+              <div key={item.id} className="py-2 flex flex-wrap justify-between gap-2">
+                <span>
+                  <strong>{item.clienteNome}</strong> • Área: <strong>{item.area}</strong> •{" "}
+                  <span className="text-purple-800 font-bold">+{item.sessoesAdicionadas} sessão(ões)</span>
+                </span>
+                <span className="text-slate-500">{formatarDataBR(item.data)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], registrosMaquinas = [] }) {
   const [sub, setSub] = useState("atendentes");
   const [nomeAt, setNomeAt] = useState("");
@@ -1663,6 +1910,7 @@ function ViewAgenda({ clientes, atendentes }) {
   const hoje = new Date().toISOString().split("T")[0];
   const emDoisDias = somarDiasIso(2);
   const [dataFiltro, setDataFiltro] = useState(hoje);
+  const [buscaNomeAgenda, setBuscaNomeAgenda] = useState("");
   const [agendamentos, setAgendamentos] = useState([]);
   const [editandoAgId, setEditandoAgId] = useState(null);
   const [sala, setSala] = useState("SALA 01");
@@ -1673,12 +1921,17 @@ function ViewAgenda({ clientes, atendentes }) {
   const [horaInicio, setHoraInicio] = useState("08:00");
   const [horaFim, setHoraFim] = useState("08:30");
   const [regiao, setRegiao] = useState("");
-  const [tecnica, setTecnica] = useState(atendentes[0]?.nome || "Sara (Gerente)");
+  const [tecnica, setTecnica] = useState(atendentes[0]?.nome || "");
+
+  const opcoesAtendentes = useMemo(
+    () => (Array.isArray(atendentes) ? atendentes.filter((a) => a?.nome) : []),
+    [atendentes]
+  );
 
   // Modal de baixa ao concluir sessão (por área + pacotes da cliente)
   const [baixaAgendamento, setBaixaAgendamento] = useState(null);
   const [fototipo, setFototipo] = useState("III");
-  const [profissionalBaixa, setProfissionalBaixa] = useState(atendentes[0]?.nome || "Sara (Gerente)");
+  const [profissionalBaixa, setProfissionalBaixa] = useState("");
   const [areasBaixaLista, setAreasBaixaLista] = useState([]);
   const [pacoteBaixaId, setPacoteBaixaId] = useState("");
   const [salvandoBaixa, setSalvandoBaixa] = useState(false);
@@ -1742,7 +1995,7 @@ function ViewAgenda({ clientes, atendentes }) {
       horaInicio,
       horaFim: horaFim || adicionarMinutosHora(horaInicio, 30),
       regiao: regiao.trim() || "Área",
-      tecnica,
+      tecnica: tecnica || opcoesAtendentes[0]?.nome || "",
     };
     if (editandoAgId) {
       await updateDoc(doc(db, "agendamentos", editandoAgId), { ...payload, atualizadoEm: serverTimestamp() });
@@ -1767,10 +2020,14 @@ function ViewAgenda({ clientes, atendentes }) {
         (c) => (c.nome || "").trim().toLowerCase() === (ag.clienteNome || "").trim().toLowerCase()
       );
     const ativoCli = docCli ? obterPacoteAtivo(docCli) : null;
+    const atendenteValida =
+      opcoesAtendentes.find((a) => a.nome === ag.tecnica)?.nome ||
+      opcoesAtendentes[0]?.nome ||
+      "";
     setPacoteBaixaId(ativoCli?.id || docCli?.pacoteAtivoId || "pct-principal");
     setBaixaAgendamento(ag);
     setFototipo("III");
-    setProfissionalBaixa(ag.tecnica || atendentes[0]?.nome || "Sara (Gerente)");
+    setProfissionalBaixa(atendenteValida);
     setAreasBaixaLista(
       partes.length > 0 ? partes.map((nome) => criarLinhaArea(nome, "", "", 1)) : [criarLinhaArea("Área", "", "", 1)]
     );
@@ -1791,10 +2048,12 @@ function ViewAgenda({ clientes, atendentes }) {
       const totalPulsos = linhasValidas.reduce((acc, l) => acc + l.pulsos, 0);
       const totalSessoesAbatidas = linhasValidas.reduce((acc, l) => acc + l.sessoesAbater, 0);
       const resumoAreas = linhasValidas.map((l) => l.area).join(", ");
+      const profFinal = profissionalBaixa || opcoesAtendentes[0]?.nome || "";
 
       await updateDoc(doc(db, "agendamentos", baixaAgendamento.id), {
         status: "Concluído",
         baixaRegistrada: true,
+        tecnica: profFinal,
         regiao: resumoAreas || baixaAgendamento.regiao || "Área",
         atualizadoEm: serverTimestamp(),
       });
@@ -1807,7 +2066,7 @@ function ViewAgenda({ clientes, atendentes }) {
         horaInicio: baixaAgendamento.horaInicio || baixaAgendamento.hora || "",
         horaFim: baixaAgendamento.horaFim || "",
         sala: baixaAgendamento.sala || "SALA 01",
-        profissional: profissionalBaixa,
+        profissional: profFinal,
         regiao: l.area,
         fototipo,
         energia: l.energia,
@@ -1858,8 +2117,13 @@ function ViewAgenda({ clientes, atendentes }) {
   const confirmadosManha = agendamentos.filter(
     (a) => a.data === hoje && a.status === "Confirmado" && (a.hora || "00:00") < "12:00"
   );
+  const termoBusca = normalizarTexto(buscaNomeAgenda);
   const listaDoDia = agendamentos
-    .filter((a) => a.data === dataFiltro)
+    .filter((a) => {
+      if (a.data !== dataFiltro) return false;
+      if (!termoBusca) return true;
+      return normalizarTexto(a.clienteNome || "").includes(termoBusca);
+    })
     .sort((a, b) => (a.hora || "").localeCompare(b.hora || ""));
 
   return (
@@ -1991,7 +2255,16 @@ function ViewAgenda({ clientes, atendentes }) {
       <div className="bg-white rounded-2xl border shadow-sm overflow-x-auto">
         <div className="px-4 py-3 border-b bg-slate-50 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-slate-800">Agenda por Salas (08:00 – 18:00 • {formatarDataBR(dataFiltro)})</h3>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+              <input
+                value={buscaNomeAgenda}
+                onChange={(e) => setBuscaNomeAgenda(e.target.value)}
+                placeholder="Pesquisar nome..."
+                className="border rounded-lg pl-8 pr-2.5 py-1 text-xs bg-white w-44"
+              />
+            </div>
             <input type="date" value={dataFiltro} onChange={(e) => setDataFiltro(e.target.value)} className="border rounded-lg px-2.5 py-1 text-xs bg-white" />
             <button type="button" onClick={() => setDataFiltro(hoje)} className="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-700 text-xs font-semibold">Hoje</button>
           </div>
@@ -2181,12 +2454,20 @@ function ViewAgenda({ clientes, atendentes }) {
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="font-semibold text-slate-600">Profissional</label>
-                <input
+                <label className="font-semibold text-slate-600">Atendente</label>
+                <select
+                  required
                   value={profissionalBaixa}
                   onChange={(e) => setProfissionalBaixa(e.target.value)}
-                  className="w-full border rounded-lg px-3 py-2"
-                />
+                  className="w-full border rounded-lg px-3 py-2 bg-white"
+                >
+                  <option value="">Selecionar atendente...</option>
+                  {opcoesAtendentes.map((a) => (
+                    <option key={a.id} value={a.nome}>
+                      {a.nome}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
@@ -2339,9 +2620,15 @@ function ViewRelatorios({ clientes }) {
   const [mes, setMes] = useState(new Date().toISOString().slice(0, 7));
   const [buscaAtivos, setBuscaAtivos] = useState("");
   const [notas, setNotas] = useState({});
+  const [acrescimosMes, setAcrescimosMes] = useState([]);
 
-  const normalizarTexto = (txt = "") =>
-    txt.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  useEffect(() => {
+    const unsub = onSnapshot(
+      query(collection(db, "acrescimos_pacotes"), orderBy("criadoEm", "desc")),
+      (s) => setAcrescimosMes(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+    );
+    return unsub;
+  }, []);
 
   const vendasDoMes = useMemo(
     () =>
@@ -2369,6 +2656,14 @@ function ViewRelatorios({ clientes }) {
         }))
         .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
     [clientes, mes]
+  );
+
+  const sessoesAdicionadasDoMes = useMemo(
+    () =>
+      acrescimosMes
+        .filter((r) => (r.mes || (r.data || "").slice(0, 7)) === mes)
+        .sort((a, b) => (a.clienteNome || "").localeCompare(b.clienteNome || "", "pt-BR")),
+    [acrescimosMes, mes]
   );
 
   const planosAtivos = useMemo(() => {
@@ -2421,6 +2716,14 @@ function ViewRelatorios({ clientes }) {
         >
           Planos Ativos ({planosAtivos.length})
         </button>
+        <button
+          onClick={() => setSubAba("adicionadas")}
+          className={`px-4 py-2 rounded-xl text-xs font-bold ${
+            subAba === "adicionadas" ? "bg-purple-700 text-white" : "bg-white border"
+          }`}
+        >
+          Sessões Adicionadas (s/ Valor) ({sessoesAdicionadasDoMes.length})
+        </button>
         <input
           type="month"
           value={mes}
@@ -2429,7 +2732,7 @@ function ViewRelatorios({ clientes }) {
         />
       </div>
 
-      {subAba === "vendas" ? (
+      {subAba === "vendas" && (
         <div className="bg-white rounded-xl border overflow-x-auto">
           <table className="w-full text-xs text-left">
             <thead>
@@ -2471,7 +2774,9 @@ function ViewRelatorios({ clientes }) {
             </tbody>
           </table>
         </div>
-      ) : (
+      )}
+
+      {subAba === "ativos" && (
         <div className="space-y-3">
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
@@ -2506,6 +2811,41 @@ function ViewRelatorios({ clientes }) {
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {subAba === "adicionadas" && (
+        <div className="bg-white rounded-xl border overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead>
+              <tr className="bg-purple-50 border-b text-purple-950">
+                <th className="p-2.5">Data</th>
+                <th className="p-2.5">Nome</th>
+                <th className="p-2.5">Área</th>
+                <th className="p-2.5">Sessões Adicionadas</th>
+                <th className="p-2.5">Observação</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sessoesAdicionadasDoMes.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="p-4 text-center text-slate-500">
+                    Nenhuma sessão adicionada sem valor neste mês.
+                  </td>
+                </tr>
+              ) : (
+                sessoesAdicionadasDoMes.map((r) => (
+                  <tr key={r.id} className="border-b">
+                    <td className="p-2.5">{formatarDataBR(r.data)}</td>
+                    <td className="p-2.5 font-semibold">{r.clienteNome}</td>
+                    <td className="p-2.5">{r.area}</td>
+                    <td className="p-2.5 font-bold text-purple-800">+{r.sessoesAdicionadas}</td>
+                    <td className="p-2.5 text-slate-600">{r.observacao || "-"}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
       )}
     </div>
@@ -2600,6 +2940,7 @@ export default function App() {
     { id: "agenda", label: "Agenda", icon: Calendar },
     { id: "clientes", label: "Clientes", icon: Users },
     { id: "contrato_venda", label: "Contrato e Venda", icon: FileText },
+    { id: "acrescentar_pacote", label: "Acrescentar Pacote", icon: PackagePlus },
     { id: "caixa", label: "Caixa", icon: Wallet },
     { id: "relatorios", label: "Relatórios", icon: BarChart3 },
     { id: "admin", label: "Admin", icon: ShieldCheck },
@@ -2628,6 +2969,7 @@ export default function App() {
       <main className="max-w-7xl mx-auto px-4 py-5">
         {abaAtiva === "agenda" && <ViewAgenda clientes={clientes} atendentes={atendentes} />}
         {abaAtiva === "contrato_venda" && <ViewContratoVenda clientes={clientes} pacotes={pacotes} />}
+        {abaAtiva === "acrescentar_pacote" && <ViewAcrescentarPacote clientes={clientes} userEmail={user.email} />}
         {abaAtiva === "caixa" && <ViewCaixa movimentacoes={movimentacoesCaixa} />}
         {abaAtiva === "relatorios" && <ViewRelatorios clientes={clientes} />}
         {abaAtiva === "admin" && <ViewAdmin clientes={clientes} pacotes={pacotes} atendentes={atendentes} registrosMaquinas={registrosMaquinas} />}
