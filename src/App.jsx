@@ -48,6 +48,7 @@ import {
   ShieldCheck,
   RotateCcw,
   PackagePlus,
+  Cpu,
 } from "lucide-react";
 
 const firebaseConfig = {
@@ -65,6 +66,7 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 
 const ASSINATURA_EMPRESA_SVG = "/assinatura-befree.png";
+const EMAIL_ADMIN = "vcmgomes@gmail.com";
 
 const COMO_CONHECEU = [
   "Vitrine da Loja", "Indicação", "Facebook", "Google",
@@ -1298,15 +1300,93 @@ function ViewAcrescentarPacote({ clientes, userEmail }) {
   );
 }
 
-function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], registrosMaquinas = [] }) {
+function ViewMaquinas({ registrosMaquinas = [] }) {
+  const [mesMaq, setMesMaq] = useState(new Date().toISOString().slice(0, 7));
+  const [s1, setS1] = useState("");
+  const [s2, setS2] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const listaMaquinas = Array.isArray(registrosMaquinas) ? registrosMaquinas : [];
+
+  return (
+    <div className="space-y-4">
+      {feedback && (
+        <div className="bg-teal-50 border border-teal-200 text-teal-900 rounded-xl px-4 py-2.5 text-xs font-semibold">
+          {feedback}
+        </div>
+      )}
+      <div className="bg-white rounded-2xl border p-4 space-y-3 text-xs">
+        <h2 className="text-base font-bold text-teal-800 flex items-center gap-1.5">
+          <Cpu className="w-5 h-5" /> Controle de Máquinas (Pulsos Mensais)
+        </h2>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            await addDoc(collection(db, "maquinas"), {
+              mes: mesMaq,
+              pulsosSala1: Number(s1) || 0,
+              pulsosSala2: Number(s2) || 0,
+              criadoEm: serverTimestamp(),
+            });
+            setS1("");
+            setS2("");
+            setFeedback("Leitura registrada.");
+          }}
+          className="grid grid-cols-1 sm:grid-cols-4 gap-2"
+        >
+          <input
+            type="month"
+            value={mesMaq}
+            onChange={(e) => setMesMaq(e.target.value)}
+            className="border rounded-lg px-3 py-2"
+          />
+          <input
+            type="number"
+            required
+            placeholder="Pulsos Máquina Sala 1"
+            value={s1}
+            onChange={(e) => setS1(e.target.value)}
+            className="border rounded-lg px-3 py-2"
+          />
+          <input
+            type="number"
+            required
+            placeholder="Pulsos Máquina Sala 2"
+            value={s2}
+            onChange={(e) => setS2(e.target.value)}
+            className="border rounded-lg px-3 py-2"
+          />
+          <button type="submit" className="rounded-xl bg-teal-600 text-white font-bold">
+            Registrar Fim do Mês
+          </button>
+        </form>
+        <div className="divide-y">
+          {listaMaquinas.map((r) => (
+            <div key={r.id} className="py-2 flex justify-between">
+              <span>
+                <strong>{r.mes}</strong> • Sala 1: {Number(r.pulsosSala1 || 0).toLocaleString("pt-BR")} | Sala 2:{" "}
+                {Number(r.pulsosSala2 || 0).toLocaleString("pt-BR")}
+              </span>
+              <button
+                type="button"
+                onClick={() => deleteDoc(doc(db, "maquinas", r.id))}
+                className="text-rose-600"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ViewAdmin({ clientes = [], pacotes = [], atendentes = [] }) {
   const [sub, setSub] = useState("atendentes");
   const [nomeAt, setNomeAt] = useState("");
   const [nomePac, setNomePac] = useState("");
   const [sessPac, setSessPac] = useState(12);
   const [valPac, setValPac] = useState(0);
-  const [mesMaq, setMesMaq] = useState(new Date().toISOString().slice(0, 7));
-  const [s1, setS1] = useState("");
-  const [s2, setS2] = useState("");
   const [limpando, setLimpando] = useState(false);
   const [apagandoDup, setApagandoDup] = useState(false);
   const [auditoriaDup, setAuditoriaDup] = useState(null);
@@ -1317,7 +1397,6 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], registrosMaqu
   const listaClientes = Array.isArray(clientes) ? clientes : [];
   const listaPacotes = Array.isArray(pacotes) ? pacotes : [];
   const listaAtendentes = Array.isArray(atendentes) ? atendentes : [];
-  const listaMaquinas = Array.isArray(registrosMaquinas) ? registrosMaquinas : [];
 
   const calcularSessoesAbertas = (c) => {
     const compradas = Number(c?.contrato?.numSessoes) || 0;
@@ -1577,7 +1656,6 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], registrosMaqu
             ["importar_csv", "Importar CSV"],
             ["importar_pacotes", "Importar Pacotes"],
             ["pacotes", "Pacotes"],
-            ["maquinas", "Máquinas"],
           ].map(([id, label]) => (
             <button
               key={id}
@@ -1806,69 +1884,6 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], registrosMaqu
           </div>
         </div>
       )}
-
-      {sub === "maquinas" && (
-        <div className="bg-white rounded-2xl border p-4 space-y-3 text-xs">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              await addDoc(collection(db, "maquinas"), {
-                mes: mesMaq,
-                pulsosSala1: Number(s1) || 0,
-                pulsosSala2: Number(s2) || 0,
-                criadoEm: serverTimestamp(),
-              });
-              setS1("");
-              setS2("");
-              setFeedback("Leitura registrada.");
-            }}
-            className="grid grid-cols-1 sm:grid-cols-4 gap-2"
-          >
-            <input
-              type="month"
-              value={mesMaq}
-              onChange={(e) => setMesMaq(e.target.value)}
-              className="border rounded-lg px-3 py-2"
-            />
-            <input
-              type="number"
-              required
-              placeholder="Pulsos Máquina Sala 1"
-              value={s1}
-              onChange={(e) => setS1(e.target.value)}
-              className="border rounded-lg px-3 py-2"
-            />
-            <input
-              type="number"
-              required
-              placeholder="Pulsos Máquina Sala 2"
-              value={s2}
-              onChange={(e) => setS2(e.target.value)}
-              className="border rounded-lg px-3 py-2"
-            />
-            <button type="submit" className="rounded-xl bg-teal-600 text-white font-bold">
-              Registrar Fim do Mês
-            </button>
-          </form>
-          <div className="divide-y">
-            {listaMaquinas.map((r) => (
-              <div key={r.id} className="py-2 flex justify-between">
-                <span>
-                  <strong>{r.mes}</strong> • Sala 1: {Number(r.pulsosSala1 || 0).toLocaleString("pt-BR")} | Sala 2:{" "}
-                  {Number(r.pulsosSala2 || 0).toLocaleString("pt-BR")}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => deleteDoc(doc(db, "maquinas", r.id))}
-                  className="text-rose-600"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -2042,8 +2057,7 @@ function ViewAgenda({ clientes, atendentes }) {
 
   const salvarAgendamento = async (e) => {
     e.preventDefault();
-    const nomeFinal =
-      clienteNome.trim() || mapaClientesPorId[clienteId]?.nome || "";
+    const nomeFinal = clienteNome.trim() || mapaClientesPorId[clienteId]?.nome || "";
     if (!nomeFinal) {
       alert("Selecione uma cliente antes de agendar.");
       return;
@@ -2996,7 +3010,13 @@ export default function App() {
   const [salvando, setSalvando] = useState(false);
   const [copiado, setCopiado] = useState(false);
 
+  const isAdmin = (user?.email || "").trim().toLowerCase() === EMAIL_ADMIN;
+
   useEffect(() => onAuthStateChanged(auth, (u) => { setUser(u); setCarregandoAuth(false); }), []);
+  useEffect(() => {
+    if (!user && abaAtiva === "admin") setAbaAtiva("agenda");
+    if (user && !isAdmin && abaAtiva === "admin") setAbaAtiva("agenda");
+  }, [user, isAdmin, abaAtiva]);
   useEffect(() => {
     if (!user || modoCliente || modoContratoId) return;
     const unsubC = onSnapshot(query(collection(db, "clientes"), orderBy("criadoEm", "desc")), (s) => setClientes(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
@@ -3061,9 +3081,10 @@ export default function App() {
     { id: "clientes", label: "Clientes", icon: Users },
     { id: "contrato_venda", label: "Contrato e Venda", icon: FileText },
     { id: "acrescentar_pacote", label: "Acrescentar Pacote", icon: PackagePlus },
+    { id: "maquinas", label: "Máquinas", icon: Cpu },
     { id: "caixa", label: "Caixa", icon: Wallet },
     { id: "relatorios", label: "Relatórios", icon: BarChart3 },
-    { id: "admin", label: "Admin", icon: ShieldCheck },
+    ...(isAdmin ? [{ id: "admin", label: "Admin", icon: ShieldCheck }] : []),
   ];
 
   const clientesFiltrados = clientes.filter((c) => `${c.nome} ${c.cpf} ${c.celular}`.toLowerCase().includes(busca.toLowerCase())).sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt-BR"));
@@ -3090,9 +3111,10 @@ export default function App() {
         {abaAtiva === "agenda" && <ViewAgenda clientes={clientes} atendentes={atendentes} />}
         {abaAtiva === "contrato_venda" && <ViewContratoVenda clientes={clientes} pacotes={pacotes} />}
         {abaAtiva === "acrescentar_pacote" && <ViewAcrescentarPacote clientes={clientes} userEmail={user.email} />}
+        {abaAtiva === "maquinas" && <ViewMaquinas registrosMaquinas={registrosMaquinas} />}
         {abaAtiva === "caixa" && <ViewCaixa movimentacoes={movimentacoesCaixa} />}
         {abaAtiva === "relatorios" && <ViewRelatorios clientes={clientes} />}
-        {abaAtiva === "admin" && <ViewAdmin clientes={clientes} pacotes={pacotes} atendentes={atendentes} registrosMaquinas={registrosMaquinas} />}
+        {abaAtiva === "admin" && isAdmin && <ViewAdmin clientes={clientes} pacotes={pacotes} atendentes={atendentes} />}
         {abaAtiva === "clientes" && (
           <div className="space-y-4">
             <div className="relative"><Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" /><input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nome, CPF ou celular..." className="w-full bg-white border rounded-xl pl-9 pr-3 py-2 text-sm" /></div>
