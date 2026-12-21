@@ -1909,6 +1909,7 @@ function FormularioAnamnese({ dados, setDados, onSave, salvando, modoPublico = f
 function ViewAgenda({ clientes, atendentes }) {
   const hoje = new Date().toISOString().split("T")[0];
   const emDoisDias = somarDiasIso(2);
+  const formAgendaRef = useRef(null);
   const [dataFiltro, setDataFiltro] = useState(hoje);
   const [buscaNomeAgenda, setBuscaNomeAgenda] = useState("");
   const [buscaClienteAgenda, setBuscaClienteAgenda] = useState("");
@@ -1922,6 +1923,7 @@ function ViewAgenda({ clientes, atendentes }) {
   const [horaInicio, setHoraInicio] = useState("08:00");
   const [horaFim, setHoraFim] = useState("08:30");
   const [regiao, setRegiao] = useState("");
+  const [observacoes, setObservacoes] = useState("");
   const [tecnica, setTecnica] = useState(atendentes[0]?.nome || "");
 
   const opcoesAtendentes = useMemo(
@@ -2012,32 +2014,66 @@ function ViewAgenda({ clientes, atendentes }) {
     });
   }, [clienteBaixa]);
 
-  const salvarAgendamento = async (e) => {
-    e.preventDefault();
-    if (!clienteNome.trim()) return;
-    const payload = {
-      sala,
-      clienteId: clienteId || null,
-      clienteNome: clienteNome.trim(),
-      celular: celular.trim(),
-      data,
-      hora: horaInicio,
-      horaInicio,
-      horaFim: horaFim || adicionarMinutosHora(horaInicio, 30),
-      regiao: regiao.trim() || "Área",
-      tecnica: tecnica || opcoesAtendentes[0]?.nome || "",
-    };
-    if (editandoAgId) {
-      await updateDoc(doc(db, "agendamentos", editandoAgId), { ...payload, atualizadoEm: serverTimestamp() });
-    } else {
-      await addDoc(collection(db, "agendamentos"), { ...payload, status: "Agendado", criadoEm: serverTimestamp() });
-    }
+  const limparFormularioAgenda = () => {
     setEditandoAgId(null);
     setClienteId("");
     setClienteNome("");
     setCelular("");
     setBuscaClienteAgenda("");
     setRegiao("");
+    setObservacoes("");
+  };
+
+  const iniciarEdicaoAgendamento = (ag) => {
+    setEditandoAgId(ag.id);
+    setSala(ag.sala || "SALA 01");
+    setClienteId(ag.clienteId || "");
+    setClienteNome(ag.clienteNome || "");
+    setBuscaClienteAgenda(ag.clienteNome || "");
+    setCelular(resolverCelularAgendamento(ag));
+    setData(ag.data || hoje);
+    setHoraInicio(ag.horaInicio || ag.hora || "08:00");
+    setHoraFim(ag.horaFim || adicionarMinutosHora(ag.horaInicio || ag.hora || "08:00", 30));
+    setRegiao(ag.regiao || "");
+    setObservacoes(ag.observacoes || "");
+    setTecnica(ag.tecnica || opcoesAtendentes[0]?.nome || "");
+    formAgendaRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const salvarAgendamento = async (e) => {
+    e.preventDefault();
+    const nomeFinal =
+      clienteNome.trim() || mapaClientesPorId[clienteId]?.nome || "";
+    if (!nomeFinal) {
+      alert("Selecione uma cliente antes de agendar.");
+      return;
+    }
+    const payload = {
+      sala,
+      clienteId: clienteId || null,
+      clienteNome: nomeFinal.trim(),
+      celular: celular.trim(),
+      data,
+      hora: horaInicio,
+      horaInicio,
+      horaFim: horaFim || adicionarMinutosHora(horaInicio, 30),
+      regiao: regiao.trim() || "Área",
+      observacoes: observacoes.trim(),
+      tecnica: tecnica || opcoesAtendentes[0]?.nome || "",
+    };
+    if (editandoAgId) {
+      await updateDoc(doc(db, "agendamentos", editandoAgId), {
+        ...payload,
+        atualizadoEm: serverTimestamp(),
+      });
+    } else {
+      await addDoc(collection(db, "agendamentos"), {
+        ...payload,
+        status: "Agendado",
+        criadoEm: serverTimestamp(),
+      });
+    }
+    limparFormularioAgenda();
   };
 
   const abrirModalBaixa = (ag) => {
@@ -2204,40 +2240,44 @@ function ViewAgenda({ clientes, atendentes }) {
         </div>
       </div>
 
-      <form onSubmit={salvarAgendamento} className="bg-white rounded-2xl border p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
-        <div className="space-y-1">
-          <label className="font-semibold text-slate-600">Nome *</label>
-          <input required placeholder="Nome da cliente *" value={clienteNome} onChange={(e) => setClienteNome(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-        </div>
-        <div className="space-y-1">
-          <label className="font-semibold text-slate-600">Cliente (vincular ficha)</label>
-          <input
-            value={buscaClienteAgenda}
-            onChange={(e) => setBuscaClienteAgenda(e.target.value)}
-            placeholder="Buscar nome, CPF ou celular..."
-            className="w-full border rounded-lg px-3 py-1.5 mb-1 bg-slate-50"
-          />
-          <select
-            value={clienteId}
-            onChange={(e) => {
-              const idEscolhido = e.target.value;
-              setClienteId(idEscolhido);
-              const c = clientes.find((x) => x.id === idEscolhido);
-              if (c) {
-                setClienteNome(c.nome || "");
-                setCelular(c.celular || "");
-                setRegiao(c.contrato?.servicos || "");
-              }
-            }}
-            className="w-full border rounded-lg px-3 py-2 bg-white"
-          >
-            <option value="">Selecionar cliente...</option>
-            {clientesFiltradosAgenda.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nome} {c.cpf ? `• ${c.cpf}` : ""}
-              </option>
-            ))}
-          </select>
+      <form
+        ref={formAgendaRef}
+        onSubmit={salvarAgendamento}
+        className="bg-white rounded-2xl border p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs"
+      >
+        <div className="sm:col-span-2 space-y-1">
+          <label className="font-semibold text-slate-600">Cliente (buscar e selecionar)</label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input
+              value={buscaClienteAgenda}
+              onChange={(e) => setBuscaClienteAgenda(e.target.value)}
+              placeholder="Buscar nome, CPF ou celular..."
+              className="w-full border rounded-lg px-3 py-2 bg-slate-50"
+            />
+            <select
+              value={clienteId}
+              onChange={(e) => {
+                const idEscolhido = e.target.value;
+                setClienteId(idEscolhido);
+                const c = clientes.find((x) => x.id === idEscolhido);
+                if (c) {
+                  setClienteNome(c.nome || "");
+                  setCelular(c.celular || "");
+                  setRegiao(c.contrato?.servicos || "");
+                } else {
+                  setClienteNome("");
+                }
+              }}
+              className="w-full border rounded-lg px-3 py-2 bg-white"
+            >
+              <option value="">Selecionar cliente...</option>
+              {clientesFiltradosAgenda.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nome} {c.cpf ? `• ${c.cpf}` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
         <div className="space-y-1">
           <label className="font-semibold text-slate-600">Celular</label>
@@ -2287,7 +2327,26 @@ function ViewAgenda({ clientes, atendentes }) {
           <input placeholder="Áreas" value={regiao} onChange={(e) => setRegiao(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
         </div>
 
-        <div className="sm:col-span-4 flex justify-end">
+        <div className="sm:col-span-4 space-y-1">
+          <label className="font-semibold text-slate-600">Observações</label>
+          <input
+            placeholder="Observações do agendamento (pode preencher ou alterar ao editar)..."
+            value={observacoes}
+            onChange={(e) => setObservacoes(e.target.value)}
+            className="w-full border rounded-lg px-3 py-2"
+          />
+        </div>
+
+        <div className="sm:col-span-4 flex flex-wrap justify-end gap-2">
+          {editandoAgId && (
+            <button
+              type="button"
+              onClick={limparFormularioAgenda}
+              className="px-4 py-2.5 rounded-xl border font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Cancelar edição
+            </button>
+          )}
           <button className="px-5 py-2.5 rounded-xl bg-teal-600 text-white font-bold">
             {editandoAgId ? "Salvar Alterações" : `Agendar em ${sala}`}
           </button>
@@ -2374,19 +2433,8 @@ function ViewAgenda({ clientes, atendentes }) {
                                   )}
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      setEditandoAgId(a.id);
-                                      setSala(a.sala || "SALA 01");
-                                      setClienteId(a.clienteId || "");
-                                      setClienteNome(a.clienteNome);
-                                      setCelular(resolverCelularAgendamento(a));
-                                      setData(a.data);
-                                      setHoraInicio(a.horaInicio || a.hora || "08:00");
-                                      setHoraFim(a.horaFim || adicionarMinutosHora(a.horaInicio || a.hora || "08:00", 30));
-                                      setRegiao(a.regiao || "");
-                                      setTecnica(a.tecnica || "");
-                                    }}
-                                    className="p-0.5 bg-white/80 rounded"
+                                    onClick={() => iniciarEdicaoAgendamento(a)}
+                                    className="p-0.5 bg-white/80 rounded hover:bg-white"
                                     title="Editar"
                                   >
                                     <Edit3 className="w-3.5 h-3.5" />
@@ -2402,6 +2450,11 @@ function ViewAgenda({ clientes, atendentes }) {
                                 </div>
                               </div>
                               <p className="truncate"><strong>Áreas:</strong> {a.regiao}</p>
+                              {a.observacoes && (
+                                <p className="text-[10px] opacity-90 break-words">
+                                  <strong>Obs.:</strong> {a.observacoes}
+                                </p>
+                              )}
                               <select
                                 translate="no"
                                 value={a.status || "Agendado"}
