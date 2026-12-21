@@ -67,6 +67,7 @@ const db = getFirestore(app);
 
 const ASSINATURA_EMPRESA_SVG = "/assinatura-befree.png";
 const EMAIL_ADMIN = "vcmgomes@gmail.com";
+const TECNICAS_PADRAO = ["HELOISA", "SARA", "IVANIA"];
 
 const AREAS_FOTODEPILACAO = [
   "Buço",
@@ -216,7 +217,7 @@ const criarContratoVazio = () => ({
   leuContratoIntegra: false, aceiteTermos: false, dataHoraAssinatura: "", clienteNovo: true,
 });
 const criarFormularioVazio = () => ({
-  crmStatus: "Novo Lead", anamneseStatus: "Pendente", responsavel: "Sara (Gerente)",
+  crmStatus: "Novo Lead", anamneseStatus: "Pendente", responsavel: "SARA",
   proximoContato: "", observacoes: "", nome: "", sexo: "F", dataNasc: "", cpf: "",
   email: "", celular: "", profissao: "", endereco: "", bairro: "", cidade: "Mamanguape",
   cep: "", comoConheceu: [], problemasDepilacao: [], problemasDepilacaoOutro: "",
@@ -310,7 +311,14 @@ const somarDiasBase = (dataBaseIso, dias) => {
 };
 
 const tecnicaPadraoPorSala = (nomeSala) =>
-  (nomeSala || "").includes("02") ? "Ivania" : "Heloize";
+  (nomeSala || "").includes("02") ? "IVANIA" : "HELOISA";
+
+const normalizarTecnica = (nome) => {
+  const limpo = (nome || "").trim();
+  if (!limpo) return "";
+  if (normalizarTexto(limpo) === "heloize") return "HELOISA";
+  return limpo.toUpperCase();
+};
 
 async function prolongarValidadeNoFirebase(clienteId, nomeCliente, validadeAtual) {
   const entrada = window.prompt(
@@ -1802,7 +1810,7 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [] }) {
               e.preventDefault();
               if (!nomeAt.trim()) return;
               await addDoc(collection(db, "atendentes"), {
-                nome: nomeAt.trim(),
+                nome: nomeAt.trim().toUpperCase(),
                 funcao: "Técnica",
                 ativo: true,
                 criadoEm: serverTimestamp(),
@@ -1981,17 +1989,19 @@ function ViewAgenda({ clientes, atendentes }) {
   const [areasSelecionadas, setAreasSelecionadas] = useState([]);
   const [areaExtra, setAreaExtra] = useState("");
   const [observacoes, setObservacoes] = useState("");
-  const [tecnica, setTecnica] = useState("Heloize");
+  const [tecnica, setTecnica] = useState("HELOISA");
+  const [avisoEnviado, setAvisoEnviado] = useState({ doisDias: "", umDia: "", noDia: "" });
 
   const opcoesTecnicas = useMemo(() => {
-    const base = ["Heloize", "Ivania"];
+    const todas = [...TECNICAS_PADRAO];
     const cadastradas = Array.isArray(atendentes)
-      ? atendentes.map((a) => (a?.nome || "").trim()).filter(Boolean)
+      ? atendentes.map((a) => normalizarTexto(a?.nome)).filter(Boolean)
       : [];
-    const todas = [...base];
-    for (const nome of cadastradas) {
-      if (!todas.some((n) => normalizarTexto(n) === normalizarTexto(nome))) {
-        todas.push(nome);
+    for (const nomeNorm of cadastradas) {
+      if (nomeNorm === "heloize") continue;
+      const rotulo = nomeNorm === "heloisa" ? "HELOISA" : nomeNorm.toUpperCase();
+      if (!todas.some((n) => normalizarTexto(n) === normalizarTexto(rotulo))) {
+        todas.push(rotulo);
       }
     }
     return todas;
@@ -2124,6 +2134,8 @@ function ViewAgenda({ clientes, atendentes }) {
       (p) => !AREAS_FOTODEPILACAO.some((af) => normalizarTexto(af) === normalizarTexto(p))
     );
     const salaAg = ag.sala || "SALA 01";
+    const tecNorm = normalizarTecnica(ag.tecnica);
+    const tecValida = opcoesTecnicas.includes(tecNorm) ? tecNorm : tecnicaPadraoPorSala(salaAg);
 
     setEditandoAgId(ag.id);
     setSala(salaAg);
@@ -2137,7 +2149,7 @@ function ViewAgenda({ clientes, atendentes }) {
     setAreasSelecionadas(conhecidas);
     setAreaExtra(outras.join(", "));
     setObservacoes(ag.observacoes || "");
-    setTecnica(ag.tecnica || tecnicaPadraoPorSala(salaAg));
+    setTecnica(tecValida);
     formAgendaRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
@@ -2149,6 +2161,10 @@ function ViewAgenda({ clientes, atendentes }) {
       return;
     }
     const regiaoFinal = montarRegiaoFinal();
+    const tecNorm = normalizarTecnica(tecnica);
+    const tecnicaFinal = opcoesTecnicas.includes(tecNorm)
+      ? tecNorm
+      : tecnicaPadraoPorSala(sala);
     const payload = {
       sala,
       clienteId: clienteId || null,
@@ -2160,7 +2176,7 @@ function ViewAgenda({ clientes, atendentes }) {
       horaFim: horaFim || adicionarMinutosHora(horaInicio, 30),
       regiao: regiaoFinal,
       observacoes: observacoes.trim(),
-      tecnica: tecnica || tecnicaPadraoPorSala(sala),
+      tecnica: tecnicaFinal,
     };
     if (editandoAgId) {
       await updateDoc(doc(db, "agendamentos", editandoAgId), {
@@ -2188,7 +2204,10 @@ function ViewAgenda({ clientes, atendentes }) {
         (c) => (c.nome || "").trim().toLowerCase() === (ag.clienteNome || "").trim().toLowerCase()
       );
     const ativoCli = docCli ? obterPacoteAtivo(docCli) : null;
-    const tecnicaAg = ag.tecnica || tecnicaPadraoPorSala(ag.sala);
+    const tecNorm = normalizarTecnica(ag.tecnica);
+    const tecnicaAg = opcoesTecnicas.includes(tecNorm)
+      ? tecNorm
+      : tecnicaPadraoPorSala(ag.sala);
     setPacoteBaixaId(ativoCli?.id || docCli?.pacoteAtivoId || "pct-principal");
     setBaixaAgendamento(ag);
     setFototipo("III");
@@ -2276,6 +2295,20 @@ function ViewAgenda({ clientes, atendentes }) {
     } finally {
       setSalvandoBaixa(false);
     }
+  };
+
+  const registrarEnvioMensagem = async (ag, tipo) => {
+    const campo =
+      tipo === "doisDias"
+        ? "enviado2Dias"
+        : tipo === "umDia"
+        ? "enviado1Dia"
+        : "avisoManhaEnviado";
+    await updateDoc(doc(db, "agendamentos", ag.id), { [campo]: true });
+    setAvisoEnviado((prev) => ({ ...prev, [tipo]: ag.clienteNome || "Cliente" }));
+    setTimeout(() => {
+      setAvisoEnviado((prev) => (prev[tipo] === (ag.clienteNome || "Cliente") ? { ...prev, [tipo]: "" } : prev));
+    }, 4000);
   };
 
   const montarMensagemDoisDiasAntes = (ag) => {
@@ -2455,6 +2488,11 @@ function ViewAgenda({ clientes, atendentes }) {
           <h3 className="font-bold text-sky-950 flex items-center gap-1.5">
             <BellRing className="w-4 h-4" /> 2 Dias Antes ({formatarDataBR(emDoisDias)})
           </h3>
+          {avisoEnviado.doisDias && (
+            <div className="bg-sky-900 text-white rounded-lg px-2.5 py-1.5 text-[11px] font-semibold">
+              Mensagem enviada para {avisoEnviado.doisDias}.
+            </div>
+          )}
           {doisDiasAntes.length === 0 ? (
             <p className="text-[11px] text-sky-900/70">Sem agendamentos para daqui a 2 dias.</p>
           ) : (
@@ -2465,9 +2503,22 @@ function ViewAgenda({ clientes, atendentes }) {
               );
               return (
                 <div key={a.id} className="bg-white rounded-xl border p-2.5 flex justify-between items-center gap-2">
-                  <span className="truncate"><strong>{a.clienteNome}</strong> • {a.hora} {a.enviado2Dias ? "✓" : ""}</span>
+                  <div className="min-w-0">
+                    <p className="truncate"><strong>{a.clienteNome}</strong> • {a.hora}</p>
+                    {a.enviado2Dias && (
+                      <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 text-[10px] font-bold">
+                        Enviada
+                      </span>
+                    )}
+                  </div>
                   {zap && (
-                    <a href={zap} target="_blank" rel="noreferrer" onClick={() => updateDoc(doc(db, "agendamentos", a.id), { enviado2Dias: true })} className="px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold shrink-0">
+                    <a
+                      href={zap}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={() => registrarEnvioMensagem(a, "doisDias")}
+                      className="px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold shrink-0"
+                    >
                       Confirmar
                     </a>
                   )}
@@ -2481,6 +2532,11 @@ function ViewAgenda({ clientes, atendentes }) {
           <h3 className="font-bold text-amber-950 flex items-center gap-1.5">
             <BellRing className="w-4 h-4" /> 1 Dia Antes — Sem Confirmar ({formatarDataBR(amanha)})
           </h3>
+          {avisoEnviado.umDia && (
+            <div className="bg-amber-900 text-white rounded-lg px-2.5 py-1.5 text-[11px] font-semibold">
+              Mensagem enviada para {avisoEnviado.umDia}.
+            </div>
+          )}
           {umDiaAntesPendentes.length === 0 ? (
             <p className="text-[11px] text-amber-900/70">Todas as clientes de amanhã já confirmaram.</p>
           ) : (
@@ -2491,9 +2547,22 @@ function ViewAgenda({ clientes, atendentes }) {
               );
               return (
                 <div key={a.id} className="bg-white rounded-xl border p-2.5 flex justify-between items-center gap-2">
-                  <span className="truncate"><strong>{a.clienteNome}</strong> • {a.hora} {a.enviado1Dia ? "✓" : ""}</span>
+                  <div className="min-w-0">
+                    <p className="truncate"><strong>{a.clienteNome}</strong> • {a.hora}</p>
+                    {a.enviado1Dia && (
+                      <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">
+                        Enviada
+                      </span>
+                    )}
+                  </div>
                   {zap && (
-                    <a href={zap} target="_blank" rel="noreferrer" onClick={() => updateDoc(doc(db, "agendamentos", a.id), { enviado1Dia: true })} className="px-2.5 py-1 rounded bg-amber-600 text-white font-semibold shrink-0">
+                    <a
+                      href={zap}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={() => registrarEnvioMensagem(a, "umDia")}
+                      className="px-2.5 py-1 rounded bg-amber-600 text-white font-semibold shrink-0"
+                    >
                       Cobrar
                     </a>
                   )}
@@ -2507,6 +2576,11 @@ function ViewAgenda({ clientes, atendentes }) {
           <h3 className="font-bold text-emerald-950 flex items-center gap-1.5">
             <BellRing className="w-4 h-4" /> No Dia — Confirmadas ({formatarDataBR(hoje)})
           </h3>
+          {avisoEnviado.noDia && (
+            <div className="bg-emerald-900 text-white rounded-lg px-2.5 py-1.5 text-[11px] font-semibold">
+              Mensagem enviada para {avisoEnviado.noDia}.
+            </div>
+          )}
           {confirmadosManha.length === 0 ? (
             <p className="text-[11px] text-emerald-900/70">Sem clientes confirmadas para hoje.</p>
           ) : (
@@ -2517,9 +2591,22 @@ function ViewAgenda({ clientes, atendentes }) {
               );
               return (
                 <div key={a.id} className="bg-white rounded-xl border p-2.5 flex justify-between items-center gap-2">
-                  <span className="truncate"><strong>{a.clienteNome}</strong> • {a.hora} {a.avisoManhaEnviado ? "✓" : ""}</span>
+                  <div className="min-w-0">
+                    <p className="truncate"><strong>{a.clienteNome}</strong> • {a.hora}</p>
+                    {a.avisoManhaEnviado && (
+                      <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold">
+                        Enviada
+                      </span>
+                    )}
+                  </div>
                   {zap && (
-                    <a href={zap} target="_blank" rel="noreferrer" onClick={() => updateDoc(doc(db, "agendamentos", a.id), { avisoManhaEnviado: true })} className="px-2.5 py-1 rounded bg-teal-600 text-white font-semibold shrink-0">
+                    <a
+                      href={zap}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={() => registrarEnvioMensagem(a, "noDia")}
+                      className="px-2.5 py-1 rounded bg-teal-600 text-white font-semibold shrink-0"
+                    >
                       Avisar
                     </a>
                   )}
