@@ -58,10 +58,13 @@ const firebaseConfig = {
   appId: "1:241426944532:web:d00efec14e110542628d01",
   measurementId: "G-YM37VC1TDK",
 };
+
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
+
 const ASSINATURA_EMPRESA_SVG = "/assinatura-befree.png";
+
 const COMO_CONHECEU = [
   "Vitrine da Loja", "Indicação", "Facebook", "Google",
   "Outdoor", "Parceria", "Panfleto", "Instagram",
@@ -98,11 +101,10 @@ const PERGUNTAS_CLINICAS = [
 const FORMAS_PAGAMENTO = ["Dinheiro", "PIX", "Cartão de Crédito", "Cartão de Débito", "Recorrente"];
 const SALAS_AGENDA = ["SALA 01", "ENCAIXES SALA 01", "SALA 02", "ENCAIXES SALA 02"];
 const HORARIOS_GRADE = [
-  "07:00", "07:30", "08:00", "08:30", "09:00", "09:30",
-  "10:00", "10:30", "11:00", "11:30", "12:00", "12:30",
-  "13:00", "13:30", "14:00", "14:30", "15:00", "15:30",
-  "16:00", "16:30", "17:00", "17:30", "18:00", "18:30",
-  "19:00", "19:30", "20:00",
+  "08:00", "08:30", "09:00", "09:30", "10:00", "10:30",
+  "11:00", "11:30", "12:00", "12:30", "13:00", "13:30",
+  "14:00", "14:30", "15:00", "15:30", "16:00", "16:30",
+  "17:00", "17:30", "18:00",
 ];
 const STATUS_AGENDAMENTO_CORES = {
   Agendado: "bg-sky-100 border-sky-300 text-sky-950",
@@ -226,6 +228,14 @@ const obterPacoteAtivo = (cliente) => {
   const lista = obterPacotesCliente(cliente);
   if (!lista.length) return null;
   return lista.find((p) => p.id === cliente?.pacoteAtivoId) || lista[0];
+};
+
+const adicionarMinutosHora = (horaStr, minutos) => {
+  const [h, m] = (horaStr || "08:00").split(":").map(Number);
+  const total = Math.min(23 * 60 + 59, Math.max(0, (h || 0) * 60 + (m || 0) + minutos));
+  const hh = String(Math.floor(total / 60)).padStart(2, "0");
+  const mm = String(total % 60).padStart(2, "0");
+  return `${hh}:${mm}`;
 };
 
 const formatarWhatsAppLink = (celular, mensagem = "") => {
@@ -480,6 +490,13 @@ function ContratoIntegralDocumento({
           <img
             src={contrato.assinaturaEmpresa || ASSINATURA_EMPRESA_SVG}
             alt="Assinatura Befree"
+            onError={(e) => {
+              const img = e.currentTarget;
+              if (!img.dataset.fallback) {
+                img.dataset.fallback = "1";
+                img.src = "./assinatura-befree.png";
+              }
+            }}
             className="w-full h-28 object-contain bg-white border rounded-lg"
           />
         </div>
@@ -694,7 +711,6 @@ function ViewContratoVenda({ clientes, pacotes }) {
     [clientes, buscaCli]
   );
 
-  // Sincroniza automaticamente o clienteId com o resultado da busca
   useEffect(() => {
     if (clientesFiltrados.length === 0) return;
     const aindaNaLista = clientesFiltrados.some((c) => c.id === clienteId);
@@ -1034,6 +1050,7 @@ function ViewContratoVenda({ clientes, pacotes }) {
     </div>
   );
 }
+
 function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], registrosMaquinas = [] }) {
   const [sub, setSub] = useState("atendentes");
   const [nomeAt, setNomeAt] = useState("");
@@ -1653,9 +1670,19 @@ function ViewAgenda({ clientes, atendentes }) {
   const [clienteNome, setClienteNome] = useState("");
   const [celular, setCelular] = useState("");
   const [data, setData] = useState(hoje);
-  const [hora, setHora] = useState("08:00");
+  const [horaInicio, setHoraInicio] = useState("08:00");
+  const [horaFim, setHoraFim] = useState("08:30");
   const [regiao, setRegiao] = useState("");
   const [tecnica, setTecnica] = useState(atendentes[0]?.nome || "Sara (Gerente)");
+
+  // Modal de baixa ao concluir sessão
+  const [baixaAgendamento, setBaixaAgendamento] = useState(null);
+  const [fototipo, setFototipo] = useState("III");
+  const [energia, setEnergia] = useState("");
+  const [pulsos, setPulsos] = useState("");
+  const [areasBaixa, setAreasBaixa] = useState("");
+  const [profissionalBaixa, setProfissionalBaixa] = useState(atendentes[0]?.nome || "Sara (Gerente)");
+  const [salvandoBaixa, setSalvandoBaixa] = useState(false);
 
   useEffect(
     () =>
@@ -1674,7 +1701,9 @@ function ViewAgenda({ clientes, atendentes }) {
       clienteNome: clienteNome.trim(),
       celular: celular.trim(),
       data,
-      hora,
+      hora: horaInicio,
+      horaInicio,
+      horaFim: horaFim || adicionarMinutosHora(horaInicio, 30),
       regiao: regiao.trim() || "Área",
       tecnica,
     };
@@ -1684,9 +1713,88 @@ function ViewAgenda({ clientes, atendentes }) {
       await addDoc(collection(db, "agendamentos"), { ...payload, status: "Agendado", criadoEm: serverTimestamp() });
     }
     setEditandoAgId(null);
+    setClienteId("");
     setClienteNome("");
     setCelular("");
     setRegiao("");
+  };
+
+  const abrirModalBaixa = (ag) => {
+    setBaixaAgendamento(ag);
+    setFototipo("III");
+    setEnergia("");
+    setPulsos("");
+    setAreasBaixa(ag.regiao || "");
+    setProfissionalBaixa(ag.tecnica || atendentes[0]?.nome || "Sara (Gerente)");
+  };
+
+  const confirmarBaixaSessao = async (e) => {
+    e.preventDefault();
+    if (!baixaAgendamento) return;
+    setSalvandoBaixa(true);
+    try {
+      await updateDoc(doc(db, "agendamentos", baixaAgendamento.id), {
+        status: "Concluído",
+        baixaRegistrada: true,
+        atualizadoEm: serverTimestamp(),
+      });
+
+      const clienteDoc =
+        clientes.find((c) => c.id === baixaAgendamento.clienteId) ||
+        clientes.find(
+          (c) =>
+            (c.nome || "").trim().toLowerCase() ===
+            (baixaAgendamento.clienteNome || "").trim().toLowerCase()
+        );
+
+      const novaSessao = {
+        id: `sess-${Date.now()}`,
+        data: baixaAgendamento.data || hoje,
+        horaInicio: baixaAgendamento.horaInicio || baixaAgendamento.hora || "",
+        horaFim: baixaAgendamento.horaFim || "",
+        sala: baixaAgendamento.sala || "SALA 01",
+        profissional: profissionalBaixa,
+        regiao: areasBaixa.trim() || baixaAgendamento.regiao || "Área",
+        fototipo,
+        energia: energia.trim(),
+        pulsos: Number(pulsos) || 0,
+      };
+
+      if (clienteDoc) {
+        const lista = obterPacotesCliente(clienteDoc);
+        const alvoId = clienteDoc.pacoteAtivoId || lista[0]?.id || "pct-principal";
+        const novaLista = lista.length
+          ? lista.map((p) =>
+              p.id === alvoId
+                ? {
+                    ...p,
+                    sessoesRealizadas: [...(p.sessoesRealizadas || []), novaSessao],
+                  }
+                : p
+            )
+          : [
+              {
+                id: alvoId,
+                nome: clienteDoc.contrato?.plano || "Pacote Principal",
+                contrato: clienteDoc.contrato || criarContratoVazio(),
+                sessoesRealizadas: [...(clienteDoc.sessoesRealizadas || []), novaSessao],
+                criadoEm: hoje,
+              },
+            ];
+        const pacoteAtualizado = novaLista.find((p) => p.id === alvoId);
+        await updateDoc(doc(db, "clientes", clienteDoc.id), {
+          pacotesCliente: novaLista,
+          pacoteAtivoId: alvoId,
+          sessoesRealizadas: pacoteAtualizado?.sessoesRealizadas || [],
+          atualizadoEm: serverTimestamp(),
+        });
+      }
+
+      setBaixaAgendamento(null);
+      alert("Sessão concluída, pulsos registados e pacote abatido!");
+    } finally {
+      setSalvandoBaixa(false);
+    }
   };
 
   const doisDiasAntes = agendamentos.filter((a) => a.data === emDoisDias && a.status !== "Cancelado");
@@ -1745,24 +1853,87 @@ function ViewAgenda({ clientes, atendentes }) {
       </div>
 
       <form onSubmit={salvarAgendamento} className="bg-white rounded-2xl border p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
-        <select value={sala} onChange={(e) => setSala(e.target.value)} className="border rounded-lg px-3 py-2 font-bold text-teal-900 bg-teal-50/50">
-          {SALAS_AGENDA.map((s) => <option key={s}>{s}</option>)}
-        </select>
-        <select value={clienteId} onChange={(e) => { setClienteId(e.target.value); const c = clientes.find((x) => x.id === e.target.value); if (c) { setClienteNome(c.nome); setCelular(c.celular || ""); setRegiao(c.contrato?.servicos || ""); } }} className="border rounded-lg px-3 py-2">
-          <option value="">Cliente...</option>
-          {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-        </select>
-        <input required placeholder="Nome *" value={clienteNome} onChange={(e) => setClienteNome(e.target.value)} className="border rounded-lg px-3 py-2" />
-        <input placeholder="Celular" value={celular} onChange={(e) => setCelular(e.target.value)} className="border rounded-lg px-3 py-2" />
-        <input type="date" required value={data} onChange={(e) => setData(e.target.value)} className="border rounded-lg px-3 py-2" />
-        <input type="time" required value={hora} onChange={(e) => setHora(e.target.value)} className="border rounded-lg px-3 py-2" />
-        <input placeholder="Áreas" value={regiao} onChange={(e) => setRegiao(e.target.value)} className="border rounded-lg px-3 py-2" />
-        <button className="rounded-xl bg-teal-600 text-white font-bold">{editandoAgId ? "Salvar Alterações" : `Agendar em ${sala}`}</button>
+        <div className="space-y-1">
+          <label className="font-semibold text-slate-600">Nome *</label>
+          <input required placeholder="Nome da cliente *" value={clienteNome} onChange={(e) => setClienteNome(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
+        </div>
+        <div className="space-y-1">
+          <label className="font-semibold text-slate-600">Cliente (vincular ficha)</label>
+          <select
+            value={clienteId}
+            onChange={(e) => {
+              setClienteId(e.target.value);
+              const c = clientes.find((x) => x.id === e.target.value);
+              if (c) {
+                setClienteNome(c.nome);
+                setCelular(c.celular || "");
+                setRegiao(c.contrato?.servicos || "");
+              }
+            }}
+            className="w-full border rounded-lg px-3 py-2 bg-white"
+          >
+            <option value="">Selecionar cliente...</option>
+            {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+          </select>
+        </div>
+        <div className="space-y-1">
+          <label className="font-semibold text-slate-600">Celular</label>
+          <input placeholder="Celular" value={celular} onChange={(e) => setCelular(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
+        </div>
+        <div className="space-y-1">
+          <label className="font-semibold text-slate-600">Sala</label>
+          <select value={sala} onChange={(e) => setSala(e.target.value)} className="w-full border rounded-lg px-3 py-2 font-bold text-teal-900 bg-teal-50/50">
+            {SALAS_AGENDA.map((s) => <option key={s}>{s}</option>)}
+          </select>
+        </div>
+
+        <div className="space-y-1">
+          <label className="font-semibold text-slate-600">Data</label>
+          <input type="date" required value={data} onChange={(e) => setData(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
+        </div>
+        <div className="space-y-1">
+          <label className="font-semibold text-slate-600">Início</label>
+          <input
+            type="time"
+            min="08:00"
+            max="18:00"
+            required
+            value={horaInicio}
+            onChange={(e) => {
+              const val = e.target.value;
+              setHoraInicio(val);
+              setHoraFim(adicionarMinutosHora(val, 30));
+            }}
+            className="w-full border rounded-lg px-3 py-2"
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="font-semibold text-slate-600">Término</label>
+          <input
+            type="time"
+            min="08:00"
+            max="18:30"
+            required
+            value={horaFim}
+            onChange={(e) => setHoraFim(e.target.value)}
+            className="w-full border rounded-lg px-3 py-2"
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="font-semibold text-slate-600">Áreas</label>
+          <input placeholder="Áreas" value={regiao} onChange={(e) => setRegiao(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
+        </div>
+
+        <div className="sm:col-span-4 flex justify-end">
+          <button className="px-5 py-2.5 rounded-xl bg-teal-600 text-white font-bold">
+            {editandoAgId ? "Salvar Alterações" : `Agendar em ${sala}`}
+          </button>
+        </div>
       </form>
 
       <div className="bg-white rounded-2xl border shadow-sm overflow-x-auto">
         <div className="px-4 py-3 border-b bg-slate-50 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-bold text-slate-800">Agenda por Salas ({formatarDataBR(dataFiltro)})</h3>
+          <h3 className="text-sm font-bold text-slate-800">Agenda por Salas (08:00 – 18:00 • {formatarDataBR(dataFiltro)})</h3>
           <div className="flex items-center gap-2">
             <input type="date" value={dataFiltro} onChange={(e) => setDataFiltro(e.target.value)} className="border rounded-lg px-2.5 py-1 text-xs bg-white" />
             <button type="button" onClick={() => setDataFiltro(hoje)} className="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-700 text-xs font-semibold">Hoje</button>
@@ -1792,7 +1963,7 @@ function ViewAgenda({ clientes, atendentes }) {
                     const itens = listaDoDia.filter((a) => {
                       const s = a.sala || "SALA 01";
                       if (s !== nomeSala) return false;
-                      const h = a.hora || "00:00";
+                      const h = a.horaInicio || a.hora || "00:00";
                       return ehCheia
                         ? h.startsWith(`${prefixo}:`) && Number(h.slice(3, 5)) < 30
                         : h.startsWith(`${prefixo}:`) && Number(h.slice(3, 5)) >= 30;
@@ -1802,7 +1973,9 @@ function ViewAgenda({ clientes, atendentes }) {
                         {itens.map((a) => (
                           <div key={a.id} className={`rounded-lg border p-2 text-[11px] space-y-1 ${STATUS_AGENDAMENTO_CORES[a.status] || STATUS_AGENDAMENTO_CORES.Agendado}`}>
                             <div className="flex justify-between items-start gap-1">
-                              <span className="font-bold">{a.hora} • {a.clienteNome}</span>
+                              <span className="font-bold">
+                                {a.horaInicio || a.hora}{a.horaFim ? `–${a.horaFim}` : ""} • {a.clienteNome}
+                              </span>
                               <div className="flex gap-1 shrink-0">
                                 <button
                                   type="button"
@@ -1813,7 +1986,8 @@ function ViewAgenda({ clientes, atendentes }) {
                                     setClienteNome(a.clienteNome);
                                     setCelular(a.celular || "");
                                     setData(a.data);
-                                    setHora(a.hora);
+                                    setHoraInicio(a.horaInicio || a.hora || "08:00");
+                                    setHoraFim(a.horaFim || adicionarMinutosHora(a.horaInicio || a.hora || "08:00", 30));
                                     setRegiao(a.regiao || "");
                                     setTecnica(a.tecnica || "");
                                   }}
@@ -1835,7 +2009,14 @@ function ViewAgenda({ clientes, atendentes }) {
                             <p className="truncate"><strong>Áreas:</strong> {a.regiao}</p>
                             <select
                               value={a.status || "Agendado"}
-                              onChange={(e) => updateDoc(doc(db, "agendamentos", a.id), { status: e.target.value })}
+                              onChange={async (e) => {
+                                const novoStatus = e.target.value;
+                                if (novoStatus === "Concluído") {
+                                  abrirModalBaixa(a);
+                                } else {
+                                  await updateDoc(doc(db, "agendamentos", a.id), { status: novoStatus });
+                                }
+                              }}
                               className="w-full border rounded px-1.5 py-0.5 text-[10px] bg-white"
                             >
                               {Object.keys(STATUS_AGENDAMENTO_CORES).map((st) => <option key={st}>{st}</option>)}
@@ -1851,6 +2032,47 @@ function ViewAgenda({ clientes, atendentes }) {
           </div>
         </div>
       </div>
+
+      {baixaAgendamento && (
+        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
+          <form onSubmit={confirmarBaixaSessao} className="bg-white w-full max-w-md rounded-2xl p-5 space-y-3 text-xs shadow-lg">
+            <div className="flex justify-between items-center border-b pb-2">
+              <h3 className="font-bold text-sm text-teal-900">Baixa de Sessão — {baixaAgendamento.clienteNome}</h3>
+              <button type="button" onClick={() => setBaixaAgendamento(null)}><X className="w-4 h-4" /></button>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-600">Fototipo</label>
+                <select value={fototipo} onChange={(e) => setFototipo(e.target.value)} className="w-full border rounded-lg px-2.5 py-2 bg-white">
+                  {["I", "II", "III", "IV", "V", "VI"].map((ft) => <option key={ft}>{ft}</option>)}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-600">Energia</label>
+                <input value={energia} onChange={(e) => setEnergia(e.target.value)} placeholder="Ex.: 14 J/cm²" className="w-full border rounded-lg px-2.5 py-2" />
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-600">Pulsos *</label>
+                <input type="number" min="0" required value={pulsos} onChange={(e) => setPulsos(e.target.value)} placeholder="Ex.: 450" className="w-full border rounded-lg px-2.5 py-2" />
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-600">Profissional</label>
+                <input value={profissionalBaixa} onChange={(e) => setProfissionalBaixa(e.target.value)} className="w-full border rounded-lg px-2.5 py-2" />
+              </div>
+              <div className="col-span-2 space-y-1">
+                <label className="font-semibold text-slate-600">Áreas / Regiões</label>
+                <input value={areasBaixa} onChange={(e) => setAreasBaixa(e.target.value)} placeholder="Axilas, Virilha, Perianal" className="w-full border rounded-lg px-2.5 py-2" />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setBaixaAgendamento(null)} className="px-4 py-2 rounded-xl border font-semibold">Cancelar</button>
+              <button type="submit" disabled={salvandoBaixa} className="px-4 py-2 rounded-xl bg-teal-600 text-white font-bold">
+                {salvandoBaixa ? "A abater..." : "Concluir e Abater Pacote"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
@@ -2081,7 +2303,7 @@ export default function App() {
     if (!user || modoCliente || modoContratoId) return;
     const unsubC = onSnapshot(query(collection(db, "clientes"), orderBy("criadoEm", "desc")), (s) => setClientes(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     const unsubP = onSnapshot(query(collection(db, "pacotes"), orderBy("criadoEm", "desc")), (s) => setPacotes(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
-    const unsubA = onSnapshot(query(collection(db, "atendentes"), orderBy("criadoEm", "desc")), (s) => setAtendentes(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
+    const unsubA = onSnapshot(query(collection(db, "atendentes"), orderBy("criadoEm", "desc")), (s) => setAtendentes(s.docs.map((d) => ({ id: d.id, ...d.data() }))) );
     const unsubX = onSnapshot(query(collection(db, "caixa"), orderBy("criadoEm", "desc")), (s) => setMovimentacoesCaixa(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     const unsubM = onSnapshot(query(collection(db, "maquinas"), orderBy("mes", "desc")), (s) => setRegistrosMaquinas(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     return () => { unsubC(); unsubP(); unsubA(); unsubX(); unsubM(); };
