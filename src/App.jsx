@@ -2093,7 +2093,6 @@ function ViewAgenda({ clientes, atendentes }) {
     setClienteNome("");
     setCelular("");
     setBuscaClienteAgenda("");
-    setRegiao("");
     setAreasSelecionadas([]);
     setAreaExtra("");
     setObservacoes("");
@@ -2120,7 +2119,6 @@ function ViewAgenda({ clientes, atendentes }) {
     setData(ag.data || hoje);
     setHoraInicio(ag.horaInicio || ag.hora || "08:00");
     setHoraFim(ag.horaFim || adicionarMinutosHora(ag.horaInicio || ag.hora || "08:00", 30));
-    setRegiao(ag.regiao || "");
     setAreasSelecionadas(conhecidas);
     setAreaExtra(outras.join(", "));
     setObservacoes(ag.observacoes || "");
@@ -2268,6 +2266,16 @@ function ViewAgenda({ clientes, atendentes }) {
     }
   };
 
+  const montarMensagemDoisDiasAntes = (ag) => {
+    const horaAg = ag.horaInicio || ag.hora || "";
+    return [
+      `Olá, estamos passando para lembrar que sua sessão está agendada para - ${formatarDataBR(ag.data)}${horaAg ? ` às ${horaAg}` : ""}`,
+      `*Pedimos que a confirmação seja feita até amanhã, às 12h00.*`,
+      `Caso não haja confirmação dentro desse prazo, o seu horário será automaticamente reagendado, para melhor organização da nossa agenda.`,
+      `*Aguardamos sua confirmação!*`,
+    ].join("\n");
+  };
+
   const doisDiasAntes = agendamentos.filter((a) => a.data === emDoisDias && a.status !== "Cancelado");
   const confirmadosManha = agendamentos.filter(
     (a) => a.data === hoje && a.status === "Confirmado" && (a.hora || "00:00") < "12:00"
@@ -2276,7 +2284,7 @@ function ViewAgenda({ clientes, atendentes }) {
 
   const diasDaSemana = useMemo(() => {
     const base = parseIsoLocal(dataFiltro);
-    const diaSemana = base.getDay(); // 0=Dom..6=Sab
+    const diaSemana = base.getDay();
     const inicio = new Date(base);
     inicio.setDate(base.getDate() - diaSemana);
     return Array.from({ length: 7 }, (_, i) => {
@@ -2421,7 +2429,7 @@ function ViewAgenda({ clientes, atendentes }) {
           {doisDiasAntes.map((a) => {
             const zap = formatarWhatsAppLink(
               resolverCelularAgendamento(a),
-              `Olá ${a.clienteNome}! Lembrete da sessão em ${formatarDataBR(a.data)} às ${a.hora} (${a.regiao}). Podemos confirmar?`
+              montarMensagemDoisDiasAntes(a)
             );
             return (
               <div key={a.id} className="bg-white rounded-xl border p-2.5 flex justify-between items-center">
