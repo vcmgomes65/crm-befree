@@ -309,6 +309,9 @@ const somarDiasBase = (dataBaseIso, dias) => {
   return toIsoLocal(dt);
 };
 
+const tecnicaPadraoPorSala = (nomeSala) =>
+  (nomeSala || "").includes("02") ? "Ivania" : "Heloize";
+
 async function prolongarValidadeNoFirebase(clienteId, nomeCliente, validadeAtual) {
   const entrada = window.prompt(
     `Prolongar validade de ${nomeCliente || "cliente"} (atual: ${formatarDataBR(validadeAtual)}).\nQuantos dias? (padrão: 30)`,
@@ -1959,10 +1962,11 @@ function FormularioAnamnese({ dados, setDados, onSave, salvando, modoPublico = f
 
 function ViewAgenda({ clientes, atendentes }) {
   const hoje = toIsoLocal(new Date());
+  const amanha = somarDiasIso(1);
   const emDoisDias = somarDiasIso(2);
   const formAgendaRef = useRef(null);
   const [dataFiltro, setDataFiltro] = useState(hoje);
-  const [modoVisualizacao, setModoVisualizacao] = useState("dia"); // "dia" | "semana" | "mes"
+  const [modoVisualizacao, setModoVisualizacao] = useState("dia");
   const [buscaNomeAgenda, setBuscaNomeAgenda] = useState("");
   const [buscaClienteAgenda, setBuscaClienteAgenda] = useState("");
   const [agendamentos, setAgendamentos] = useState([]);
@@ -1977,12 +1981,21 @@ function ViewAgenda({ clientes, atendentes }) {
   const [areasSelecionadas, setAreasSelecionadas] = useState([]);
   const [areaExtra, setAreaExtra] = useState("");
   const [observacoes, setObservacoes] = useState("");
-  const [tecnica, setTecnica] = useState(atendentes[0]?.nome || "");
+  const [tecnica, setTecnica] = useState("Heloize");
 
-  const opcoesAtendentes = useMemo(
-    () => (Array.isArray(atendentes) ? atendentes.filter((a) => a?.nome) : []),
-    [atendentes]
-  );
+  const opcoesTecnicas = useMemo(() => {
+    const base = ["Heloize", "Ivania"];
+    const cadastradas = Array.isArray(atendentes)
+      ? atendentes.map((a) => (a?.nome || "").trim()).filter(Boolean)
+      : [];
+    const todas = [...base];
+    for (const nome of cadastradas) {
+      if (!todas.some((n) => normalizarTexto(n) === normalizarTexto(nome))) {
+        todas.push(nome);
+      }
+    }
+    return todas;
+  }, [atendentes]);
 
   const clientesOrdenados = useMemo(
     () => [...clientes].sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt-BR")),
@@ -2096,6 +2109,7 @@ function ViewAgenda({ clientes, atendentes }) {
     setAreasSelecionadas([]);
     setAreaExtra("");
     setObservacoes("");
+    setTecnica(tecnicaPadraoPorSala(sala));
   };
 
   const iniciarEdicaoAgendamento = (ag) => {
@@ -2109,9 +2123,10 @@ function ViewAgenda({ clientes, atendentes }) {
     const outras = partes.filter(
       (p) => !AREAS_FOTODEPILACAO.some((af) => normalizarTexto(af) === normalizarTexto(p))
     );
+    const salaAg = ag.sala || "SALA 01";
 
     setEditandoAgId(ag.id);
-    setSala(ag.sala || "SALA 01");
+    setSala(salaAg);
     setClienteId(ag.clienteId || "");
     setClienteNome(ag.clienteNome || "");
     setBuscaClienteAgenda(ag.clienteNome || "");
@@ -2122,7 +2137,7 @@ function ViewAgenda({ clientes, atendentes }) {
     setAreasSelecionadas(conhecidas);
     setAreaExtra(outras.join(", "));
     setObservacoes(ag.observacoes || "");
-    setTecnica(ag.tecnica || opcoesAtendentes[0]?.nome || "");
+    setTecnica(ag.tecnica || tecnicaPadraoPorSala(salaAg));
     formAgendaRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
@@ -2145,7 +2160,7 @@ function ViewAgenda({ clientes, atendentes }) {
       horaFim: horaFim || adicionarMinutosHora(horaInicio, 30),
       regiao: regiaoFinal,
       observacoes: observacoes.trim(),
-      tecnica: tecnica || opcoesAtendentes[0]?.nome || "",
+      tecnica: tecnica || tecnicaPadraoPorSala(sala),
     };
     if (editandoAgId) {
       await updateDoc(doc(db, "agendamentos", editandoAgId), {
@@ -2173,14 +2188,11 @@ function ViewAgenda({ clientes, atendentes }) {
         (c) => (c.nome || "").trim().toLowerCase() === (ag.clienteNome || "").trim().toLowerCase()
       );
     const ativoCli = docCli ? obterPacoteAtivo(docCli) : null;
-    const atendenteValida =
-      opcoesAtendentes.find((a) => a.nome === ag.tecnica)?.nome ||
-      opcoesAtendentes[0]?.nome ||
-      "";
+    const tecnicaAg = ag.tecnica || tecnicaPadraoPorSala(ag.sala);
     setPacoteBaixaId(ativoCli?.id || docCli?.pacoteAtivoId || "pct-principal");
     setBaixaAgendamento(ag);
     setFototipo("III");
-    setProfissionalBaixa(atendenteValida);
+    setProfissionalBaixa(tecnicaAg);
     setAreasBaixaLista(
       partes.length > 0 ? partes.map((nome) => criarLinhaArea(nome, "", "", 1)) : [criarLinhaArea("Área", "", "", 1)]
     );
@@ -2201,7 +2213,7 @@ function ViewAgenda({ clientes, atendentes }) {
       const totalPulsos = linhasValidas.reduce((acc, l) => acc + l.pulsos, 0);
       const totalSessoesAbatidas = linhasValidas.reduce((acc, l) => acc + l.sessoesAbater, 0);
       const resumoAreas = linhasValidas.map((l) => l.area).join(", ");
-      const profFinal = profissionalBaixa || opcoesAtendentes[0]?.nome || "";
+      const profFinal = profissionalBaixa || tecnicaPadraoPorSala(baixaAgendamento.sala);
 
       await updateDoc(doc(db, "agendamentos", baixaAgendamento.id), {
         status: "Concluído",
@@ -2276,9 +2288,21 @@ function ViewAgenda({ clientes, atendentes }) {
     ].join("\n");
   };
 
+  const montarMensagemUmDiaAntes = () => {
+    return ["Bom dia", "Posso confirmar?!"].join("\n");
+  };
+
+  const montarMensagemDoDiaConfirmado = (ag) => {
+    const horaAg = ag.horaInicio || ag.hora || "";
+    return `Bom dia! 🌼\nNós da equipe BeFree Clinic teremos o prazer de atender você hoje ${formatarDataBR(ag.data)} às ${horaAg}!`;
+  };
+
   const doisDiasAntes = agendamentos.filter((a) => a.data === emDoisDias && a.status !== "Cancelado");
+  const umDiaAntesPendentes = agendamentos.filter(
+    (a) => a.data === amanha && a.status !== "Confirmado" && a.status !== "Cancelado"
+  );
   const confirmadosManha = agendamentos.filter(
-    (a) => a.data === hoje && a.status === "Confirmado" && (a.hora || "00:00") < "12:00"
+    (a) => a.data === hoje && a.status === "Confirmado"
   );
   const termoBusca = normalizarTexto(buscaNomeAgenda);
 
@@ -2391,6 +2415,11 @@ function ViewAgenda({ clientes, atendentes }) {
         <p className="truncate">
           <strong>Áreas:</strong> {a.regiao}
         </p>
+        {a.tecnica && (
+          <p className="text-[10px] opacity-90 truncate">
+            <strong>Técnica:</strong> {a.tecnica}
+          </p>
+        )}
         {a.observacoes && (
           <p className="text-[10px] opacity-90 break-words">
             <strong>Obs.:</strong> {a.observacoes}
@@ -2421,55 +2450,90 @@ function ViewAgenda({ clientes, atendentes }) {
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-sky-50 border border-sky-200 rounded-2xl p-4 space-y-2 text-xs">
           <h3 className="font-bold text-sky-950 flex items-center gap-1.5">
-            <BellRing className="w-4 h-4" /> 2 Dias Antes — Pedir Confirmação ({formatarDataBR(emDoisDias)})
+            <BellRing className="w-4 h-4" /> 2 Dias Antes ({formatarDataBR(emDoisDias)})
           </h3>
-          {doisDiasAntes.map((a) => {
-            const zap = formatarWhatsAppLink(
-              resolverCelularAgendamento(a),
-              montarMensagemDoisDiasAntes(a)
-            );
-            return (
-              <div key={a.id} className="bg-white rounded-xl border p-2.5 flex justify-between items-center">
-                <span><strong>{a.clienteNome}</strong> • {a.hora} {a.enviado2Dias ? "✓" : ""}</span>
-                {zap && (
-                  <a href={zap} target="_blank" rel="noreferrer" onClick={() => updateDoc(doc(db, "agendamentos", a.id), { enviado2Dias: true })} className="px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold">
-                    Confirmar
-                  </a>
-                )}
-              </div>
-            );
-          })}
+          {doisDiasAntes.length === 0 ? (
+            <p className="text-[11px] text-sky-900/70">Sem agendamentos para daqui a 2 dias.</p>
+          ) : (
+            doisDiasAntes.map((a) => {
+              const zap = formatarWhatsAppLink(
+                resolverCelularAgendamento(a),
+                montarMensagemDoisDiasAntes(a)
+              );
+              return (
+                <div key={a.id} className="bg-white rounded-xl border p-2.5 flex justify-between items-center gap-2">
+                  <span className="truncate"><strong>{a.clienteNome}</strong> • {a.hora} {a.enviado2Dias ? "✓" : ""}</span>
+                  {zap && (
+                    <a href={zap} target="_blank" rel="noreferrer" onClick={() => updateDoc(doc(db, "agendamentos", a.id), { enviado2Dias: true })} className="px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold shrink-0">
+                      Confirmar
+                    </a>
+                  )}
+                </div>
+              );
+            })
+          )}
         </div>
+
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2 text-xs">
+          <h3 className="font-bold text-amber-950 flex items-center gap-1.5">
+            <BellRing className="w-4 h-4" /> 1 Dia Antes — Sem Confirmar ({formatarDataBR(amanha)})
+          </h3>
+          {umDiaAntesPendentes.length === 0 ? (
+            <p className="text-[11px] text-amber-900/70">Todas as clientes de amanhã já confirmaram.</p>
+          ) : (
+            umDiaAntesPendentes.map((a) => {
+              const zap = formatarWhatsAppLink(
+                resolverCelularAgendamento(a),
+                montarMensagemUmDiaAntes()
+              );
+              return (
+                <div key={a.id} className="bg-white rounded-xl border p-2.5 flex justify-between items-center gap-2">
+                  <span className="truncate"><strong>{a.clienteNome}</strong> • {a.hora} {a.enviado1Dia ? "✓" : ""}</span>
+                  {zap && (
+                    <a href={zap} target="_blank" rel="noreferrer" onClick={() => updateDoc(doc(db, "agendamentos", a.id), { enviado1Dia: true })} className="px-2.5 py-1 rounded bg-amber-600 text-white font-semibold shrink-0">
+                      Cobrar
+                    </a>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+
         <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-2 text-xs">
           <h3 className="font-bold text-emerald-950 flex items-center gap-1.5">
-            <BellRing className="w-4 h-4" /> Manhã — Só Confirmados ({formatarDataBR(hoje)})
+            <BellRing className="w-4 h-4" /> No Dia — Confirmadas ({formatarDataBR(hoje)})
           </h3>
-          {confirmadosManha.map((a) => {
-            const zap = formatarWhatsAppLink(
-              resolverCelularAgendamento(a),
-              `Bom dia ${a.clienteNome}! Aviso da sessão CONFIRMADA hoje às ${a.hora} na Befree Mamanguape.`
-            );
-            return (
-              <div key={a.id} className="bg-white rounded-xl border p-2.5 flex justify-between items-center">
-                <span><strong>{a.clienteNome}</strong> • {a.hora} {a.avisoManhaEnviado ? "✓" : ""}</span>
-                {zap && (
-                  <a href={zap} target="_blank" rel="noreferrer" onClick={() => updateDoc(doc(db, "agendamentos", a.id), { avisoManhaEnviado: true })} className="px-2.5 py-1 rounded bg-teal-600 text-white font-semibold">
-                    Avisar
-                  </a>
-                )}
-              </div>
-            );
-          })}
+          {confirmadosManha.length === 0 ? (
+            <p className="text-[11px] text-emerald-900/70">Sem clientes confirmadas para hoje.</p>
+          ) : (
+            confirmadosManha.map((a) => {
+              const zap = formatarWhatsAppLink(
+                resolverCelularAgendamento(a),
+                montarMensagemDoDiaConfirmado(a)
+              );
+              return (
+                <div key={a.id} className="bg-white rounded-xl border p-2.5 flex justify-between items-center gap-2">
+                  <span className="truncate"><strong>{a.clienteNome}</strong> • {a.hora} {a.avisoManhaEnviado ? "✓" : ""}</span>
+                  {zap && (
+                    <a href={zap} target="_blank" rel="noreferrer" onClick={() => updateDoc(doc(db, "agendamentos", a.id), { avisoManhaEnviado: true })} className="px-2.5 py-1 rounded bg-teal-600 text-white font-semibold shrink-0">
+                      Avisar
+                    </a>
+                  )}
+                </div>
+              );
+            })
+          )}
         </div>
       </div>
 
       <form
         ref={formAgendaRef}
         onSubmit={salvarAgendamento}
-        className="bg-white rounded-2xl border p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs"
+        className="bg-white rounded-2xl border p-4 grid grid-cols-1 sm:grid-cols-5 gap-3 text-xs"
       >
         <div className="sm:col-span-2 space-y-1">
           <label className="font-semibold text-slate-600">Cliente (buscar e selecionar)</label>
@@ -2510,8 +2574,32 @@ function ViewAgenda({ clientes, atendentes }) {
         </div>
         <div className="space-y-1">
           <label className="font-semibold text-slate-600">Sala</label>
-          <select value={sala} onChange={(e) => setSala(e.target.value)} className="w-full border rounded-lg px-3 py-2 font-bold text-teal-900 bg-teal-50/50">
+          <select
+            value={sala}
+            onChange={(e) => {
+              const novaSala = e.target.value;
+              setSala(novaSala);
+              if (!editandoAgId) {
+                setTecnica(tecnicaPadraoPorSala(novaSala));
+              }
+            }}
+            className="w-full border rounded-lg px-3 py-2 font-bold text-teal-900 bg-teal-50/50"
+          >
             {SALAS_AGENDA.map((s) => <option key={s}>{s}</option>)}
+          </select>
+        </div>
+        <div className="space-y-1">
+          <label className="font-semibold text-slate-600">Técnica</label>
+          <select
+            value={tecnica}
+            onChange={(e) => setTecnica(e.target.value)}
+            className="w-full border rounded-lg px-3 py-2 bg-white font-semibold text-slate-800"
+          >
+            {opcoesTecnicas.map((nomeTec) => (
+              <option key={nomeTec} value={nomeTec}>
+                {nomeTec}
+              </option>
+            ))}
           </select>
         </div>
 
@@ -2547,7 +2635,7 @@ function ViewAgenda({ clientes, atendentes }) {
             className="w-full border rounded-lg px-3 py-2"
           />
         </div>
-        <div className="space-y-1">
+        <div className="sm:col-span-2 space-y-1">
           <label className="font-semibold text-slate-600">Áreas selecionadas</label>
           <div className="border rounded-lg px-3 py-2 bg-slate-50 min-h-[34px] text-slate-700 font-medium">
             {montarRegiaoFinal() === "Área" && !areasSelecionadas.length && !areaExtra.trim()
@@ -2556,7 +2644,7 @@ function ViewAgenda({ clientes, atendentes }) {
           </div>
         </div>
 
-        <div className="sm:col-span-4 space-y-2 border rounded-xl p-3 bg-slate-50/70">
+        <div className="sm:col-span-5 space-y-2 border rounded-xl p-3 bg-slate-50/70">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-slate-700">Áreas para fotodepilação (uma ou mais)</span>
             {areasSelecionadas.length > 0 && (
@@ -2596,7 +2684,7 @@ function ViewAgenda({ clientes, atendentes }) {
           />
         </div>
 
-        <div className="sm:col-span-4 space-y-1">
+        <div className="sm:col-span-5 space-y-1">
           <label className="font-semibold text-slate-600">Observações</label>
           <input
             placeholder="Observações do agendamento (pode preencher ou alterar ao editar)..."
@@ -2606,7 +2694,7 @@ function ViewAgenda({ clientes, atendentes }) {
           />
         </div>
 
-        <div className="sm:col-span-4 flex flex-wrap justify-end gap-2">
+        <div className="sm:col-span-5 flex flex-wrap justify-end gap-2">
           {editandoAgId && (
             <button
               type="button"
@@ -2938,17 +3026,17 @@ function ViewAgenda({ clientes, atendentes }) {
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="font-semibold text-slate-600">Atendente</label>
+                <label className="font-semibold text-slate-600">Técnica / Atendente</label>
                 <select
                   required
                   value={profissionalBaixa}
                   onChange={(e) => setProfissionalBaixa(e.target.value)}
                   className="w-full border rounded-lg px-3 py-2 bg-white"
                 >
-                  <option value="">Selecionar atendente...</option>
-                  {opcoesAtendentes.map((a) => (
-                    <option key={a.id} value={a.nome}>
-                      {a.nome}
+                  <option value="">Selecionar técnica...</option>
+                  {opcoesTecnicas.map((nomeTec) => (
+                    <option key={nomeTec} value={nomeTec}>
+                      {nomeTec}
                     </option>
                   ))}
                 </select>
