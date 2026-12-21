@@ -1675,14 +1675,20 @@ function ViewAgenda({ clientes, atendentes }) {
   const [regiao, setRegiao] = useState("");
   const [tecnica, setTecnica] = useState(atendentes[0]?.nome || "Sara (Gerente)");
 
-  // Modal de baixa ao concluir sessão
+  // Modal de baixa ao concluir sessão (por área)
   const [baixaAgendamento, setBaixaAgendamento] = useState(null);
   const [fototipo, setFototipo] = useState("III");
-  const [energia, setEnergia] = useState("");
-  const [pulsos, setPulsos] = useState("");
-  const [areasBaixa, setAreasBaixa] = useState("");
   const [profissionalBaixa, setProfissionalBaixa] = useState(atendentes[0]?.nome || "Sara (Gerente)");
+  const [areasBaixaLista, setAreasBaixaLista] = useState([]);
   const [salvandoBaixa, setSalvandoBaixa] = useState(false);
+
+  const criarLinhaArea = (nomeArea = "", energia = "", pulsos = "", sessoesAbater = 1) => ({
+    id: `area-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    area: nomeArea,
+    energia,
+    pulsos,
+    sessoesAbater: Math.max(1, Number(sessoesAbater) || 1),
+  });
 
   useEffect(
     () =>
@@ -1720,12 +1726,16 @@ function ViewAgenda({ clientes, atendentes }) {
   };
 
   const abrirModalBaixa = (ag) => {
+    const partes = (ag.regiao || "")
+      .split(/[,/+\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
     setBaixaAgendamento(ag);
     setFototipo("III");
-    setEnergia("");
-    setPulsos("");
-    setAreasBaixa(ag.regiao || "");
     setProfissionalBaixa(ag.tecnica || atendentes[0]?.nome || "Sara (Gerente)");
+    setAreasBaixaLista(
+      partes.length > 0 ? partes.map((nome) => criarLinhaArea(nome, "", "", 1)) : [criarLinhaArea("Área", "", "", 1)]
+    );
   };
 
   const confirmarBaixaSessao = async (e) => {
@@ -1733,9 +1743,21 @@ function ViewAgenda({ clientes, atendentes }) {
     if (!baixaAgendamento) return;
     setSalvandoBaixa(true);
     try {
+      const linhasValidas = areasBaixaLista.map((item) => ({
+        area: (item.area || "").trim() || "Área",
+        energia: (item.energia || "").trim(),
+        pulsos: Number(item.pulsos) || 0,
+        sessoesAbater: Math.max(1, Number(item.sessoesAbater) || 1),
+      }));
+
+      const totalPulsos = linhasValidas.reduce((acc, l) => acc + l.pulsos, 0);
+      const totalSessoesAbatidas = linhasValidas.reduce((acc, l) => acc + l.sessoesAbater, 0);
+      const resumoAreas = linhasValidas.map((l) => l.area).join(", ");
+
       await updateDoc(doc(db, "agendamentos", baixaAgendamento.id), {
         status: "Concluído",
         baixaRegistrada: true,
+        regiao: resumoAreas || baixaAgendamento.regiao || "Área",
         atualizadoEm: serverTimestamp(),
       });
 
@@ -1747,18 +1769,19 @@ function ViewAgenda({ clientes, atendentes }) {
             (baixaAgendamento.clienteNome || "").trim().toLowerCase()
         );
 
-      const novaSessao = {
-        id: `sess-${Date.now()}`,
+      const novasEntradas = linhasValidas.map((l, idx) => ({
+        id: `sess-${Date.now()}-${idx}`,
         data: baixaAgendamento.data || hoje,
         horaInicio: baixaAgendamento.horaInicio || baixaAgendamento.hora || "",
         horaFim: baixaAgendamento.horaFim || "",
         sala: baixaAgendamento.sala || "SALA 01",
         profissional: profissionalBaixa,
-        regiao: areasBaixa.trim() || baixaAgendamento.regiao || "Área",
+        regiao: l.area,
         fototipo,
-        energia: energia.trim(),
-        pulsos: Number(pulsos) || 0,
-      };
+        energia: l.energia,
+        pulsos: l.pulsos,
+        sessoesAbatidas: l.sessoesAbater,
+      }));
 
       if (clienteDoc) {
         const lista = obterPacotesCliente(clienteDoc);
@@ -1768,7 +1791,7 @@ function ViewAgenda({ clientes, atendentes }) {
               p.id === alvoId
                 ? {
                     ...p,
-                    sessoesRealizadas: [...(p.sessoesRealizadas || []), novaSessao],
+                    sessoesRealizadas: [...(p.sessoesRealizadas || []), ...novasEntradas],
                   }
                 : p
             )
@@ -1777,7 +1800,7 @@ function ViewAgenda({ clientes, atendentes }) {
                 id: alvoId,
                 nome: clienteDoc.contrato?.plano || "Pacote Principal",
                 contrato: clienteDoc.contrato || criarContratoVazio(),
-                sessoesRealizadas: [...(clienteDoc.sessoesRealizadas || []), novaSessao],
+                sessoesRealizadas: [...(clienteDoc.sessoesRealizadas || []), ...novasEntradas],
                 criadoEm: hoje,
               },
             ];
@@ -1791,7 +1814,9 @@ function ViewAgenda({ clientes, atendentes }) {
       }
 
       setBaixaAgendamento(null);
-      alert("Sessão concluída, pulsos registados e pacote abatido!");
+      alert(
+        `Sessão concluída! Total de pulsos: ${totalPulsos} • Sessões abatidas no pacote: ${totalSessoesAbatidas}.`
+      );
     } finally {
       setSalvandoBaixa(false);
     }
@@ -2034,41 +2059,166 @@ function ViewAgenda({ clientes, atendentes }) {
       </div>
 
       {baixaAgendamento && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-          <form onSubmit={confirmarBaixaSessao} className="bg-white w-full max-w-md rounded-2xl p-5 space-y-3 text-xs shadow-lg">
-            <div className="flex justify-between items-center border-b pb-2">
-              <h3 className="font-bold text-sm text-teal-900">Baixa de Sessão — {baixaAgendamento.clienteNome}</h3>
-              <button type="button" onClick={() => setBaixaAgendamento(null)}><X className="w-4 h-4" /></button>
+        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <form
+            onSubmit={confirmarBaixaSessao}
+            className="bg-white w-full max-w-2xl rounded-2xl p-5 space-y-4 text-xs shadow-lg max-h-[92vh] overflow-y-auto"
+          >
+            <div className="flex justify-between items-center border-b pb-2.5">
+              <div>
+                <h3 className="font-bold text-sm text-teal-900">
+                  Baixa de Sessão — {baixaAgendamento.clienteNome}
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  {baixaAgendamento.sala || "SALA 01"} • {formatarDataBR(baixaAgendamento.data)} •{" "}
+                  {baixaAgendamento.horaInicio || baixaAgendamento.hora}
+                </p>
+              </div>
+              <button type="button" onClick={() => setBaixaAgendamento(null)}>
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <div className="grid grid-cols-2 gap-2.5">
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label className="font-semibold text-slate-600">Fototipo</label>
-                <select value={fototipo} onChange={(e) => setFototipo(e.target.value)} className="w-full border rounded-lg px-2.5 py-2 bg-white">
-                  {["I", "II", "III", "IV", "V", "VI"].map((ft) => <option key={ft}>{ft}</option>)}
+                <select
+                  value={fototipo}
+                  onChange={(e) => setFototipo(e.target.value)}
+                  className="w-full border rounded-lg px-3 py-2 bg-white"
+                >
+                  {["I", "II", "III", "IV", "V", "VI"].map((ft) => (
+                    <option key={ft}>{ft}</option>
+                  ))}
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="font-semibold text-slate-600">Energia</label>
-                <input value={energia} onChange={(e) => setEnergia(e.target.value)} placeholder="Ex.: 14 J/cm²" className="w-full border rounded-lg px-2.5 py-2" />
-              </div>
-              <div className="space-y-1">
-                <label className="font-semibold text-slate-600">Pulsos *</label>
-                <input type="number" min="0" required value={pulsos} onChange={(e) => setPulsos(e.target.value)} placeholder="Ex.: 450" className="w-full border rounded-lg px-2.5 py-2" />
-              </div>
-              <div className="space-y-1">
                 <label className="font-semibold text-slate-600">Profissional</label>
-                <input value={profissionalBaixa} onChange={(e) => setProfissionalBaixa(e.target.value)} className="w-full border rounded-lg px-2.5 py-2" />
-              </div>
-              <div className="col-span-2 space-y-1">
-                <label className="font-semibold text-slate-600">Áreas / Regiões</label>
-                <input value={areasBaixa} onChange={(e) => setAreasBaixa(e.target.value)} placeholder="Axilas, Virilha, Perianal" className="w-full border rounded-lg px-2.5 py-2" />
+                <input
+                  value={profissionalBaixa}
+                  onChange={(e) => setProfissionalBaixa(e.target.value)}
+                  className="w-full border rounded-lg px-3 py-2"
+                />
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setBaixaAgendamento(null)} className="px-4 py-2 rounded-xl border font-semibold">Cancelar</button>
-              <button type="submit" disabled={salvandoBaixa} className="px-4 py-2 rounded-xl bg-teal-600 text-white font-bold">
-                {salvandoBaixa ? "A abater..." : "Concluir e Abater Pacote"}
-              </button>
+
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-700">Áreas, Energia, Pulsos e Abatimento</span>
+                <button
+                  type="button"
+                  onClick={() => setAreasBaixaLista((prev) => [...prev, criarLinhaArea("", "", "", 1)])}
+                  className="px-2.5 py-1 rounded-lg bg-teal-50 border border-teal-300 text-teal-800 font-semibold"
+                >
+                  + Adicionar área
+                </button>
+              </div>
+
+              {areasBaixaLista.map((item, idx) => (
+                <div
+                  key={item.id}
+                  className="border rounded-xl p-3 bg-slate-50 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end"
+                >
+                  <div className="sm:col-span-4 space-y-1">
+                    <label className="font-semibold text-slate-600">Área {idx + 1}</label>
+                    <input
+                      required
+                      value={item.area}
+                      onChange={(e) =>
+                        setAreasBaixaLista((prev) =>
+                          prev.map((x) => (x.id === item.id ? { ...x, area: e.target.value } : x))
+                        )
+                      }
+                      placeholder="Ex.: Axilas"
+                      className="w-full border rounded-lg px-2.5 py-1.5 bg-white"
+                    />
+                  </div>
+                  <div className="sm:col-span-3 space-y-1">
+                    <label className="font-semibold text-slate-600">Energia</label>
+                    <input
+                      value={item.energia}
+                      onChange={(e) =>
+                        setAreasBaixaLista((prev) =>
+                          prev.map((x) => (x.id === item.id ? { ...x, energia: e.target.value } : x))
+                        )
+                      }
+                      placeholder="Ex.: 14 J/cm²"
+                      className="w-full border rounded-lg px-2.5 py-1.5 bg-white"
+                    />
+                  </div>
+                  <div className="sm:col-span-2 space-y-1">
+                    <label className="font-semibold text-slate-600">Pulsos</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={item.pulsos}
+                      onChange={(e) =>
+                        setAreasBaixaLista((prev) =>
+                          prev.map((x) => (x.id === item.id ? { ...x, pulsos: e.target.value } : x))
+                        )
+                      }
+                      placeholder="0"
+                      className="w-full border rounded-lg px-2.5 py-1.5 bg-white"
+                    />
+                  </div>
+                  <div className="sm:col-span-2 space-y-1">
+                    <label className="font-semibold text-slate-600">Abater</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={item.sessoesAbater}
+                      onChange={(e) =>
+                        setAreasBaixaLista((prev) =>
+                          prev.map((x) =>
+                            x.id === item.id
+                              ? { ...x, sessoesAbater: Math.max(1, Number(e.target.value) || 1) }
+                              : x
+                          )
+                        )
+                      }
+                      className="w-full border rounded-lg px-2.5 py-1.5 bg-white font-bold text-teal-900"
+                    />
+                  </div>
+                  <div className="sm:col-span-1 flex justify-end">
+                    {areasBaixaLista.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setAreasBaixaLista((prev) => prev.filter((x) => x.id !== item.id))}
+                        className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
+                        title="Remover área"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t">
+              <span className="font-semibold text-slate-700">
+                Total a abater:{" "}
+                <strong className="text-teal-800">
+                  {areasBaixaLista.reduce((acc, x) => acc + (Number(x.sessoesAbater) || 1), 0)}{" "}
+                  sessão(ões)
+                </strong>
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setBaixaAgendamento(null)}
+                  className="px-4 py-2 rounded-xl border font-semibold"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={salvandoBaixa}
+                  className="px-4 py-2 rounded-xl bg-teal-600 text-white font-bold"
+                >
+                  {salvandoBaixa ? "A abater..." : "Concluir e Abater Pacote"}
+                </button>
+              </div>
             </div>
           </form>
         </div>
@@ -2303,7 +2453,7 @@ export default function App() {
     if (!user || modoCliente || modoContratoId) return;
     const unsubC = onSnapshot(query(collection(db, "clientes"), orderBy("criadoEm", "desc")), (s) => setClientes(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     const unsubP = onSnapshot(query(collection(db, "pacotes"), orderBy("criadoEm", "desc")), (s) => setPacotes(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
-    const unsubA = onSnapshot(query(collection(db, "atendentes"), orderBy("criadoEm", "desc")), (s) => setAtendentes(s.docs.map((d) => ({ id: d.id, ...d.data() }))) );
+    const unsubA = onSnapshot(query(collection(db, "atendentes"), orderBy("criadoEm", "desc")), (s) => setAtendentes(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     const unsubX = onSnapshot(query(collection(db, "caixa"), orderBy("criadoEm", "desc")), (s) => setMovimentacoesCaixa(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     const unsubM = onSnapshot(query(collection(db, "maquinas"), orderBy("mes", "desc")), (s) => setRegistrosMaquinas(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     return () => { unsubC(); unsubP(); unsubA(); unsubX(); unsubM(); };
