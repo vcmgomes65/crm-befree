@@ -1675,11 +1675,12 @@ function ViewAgenda({ clientes, atendentes }) {
   const [regiao, setRegiao] = useState("");
   const [tecnica, setTecnica] = useState(atendentes[0]?.nome || "Sara (Gerente)");
 
-  // Modal de baixa ao concluir sessão (por área)
+  // Modal de baixa ao concluir sessão (por área + pacotes da cliente)
   const [baixaAgendamento, setBaixaAgendamento] = useState(null);
   const [fototipo, setFototipo] = useState("III");
   const [profissionalBaixa, setProfissionalBaixa] = useState(atendentes[0]?.nome || "Sara (Gerente)");
   const [areasBaixaLista, setAreasBaixaLista] = useState([]);
+  const [pacoteBaixaId, setPacoteBaixaId] = useState("");
   const [salvandoBaixa, setSalvandoBaixa] = useState(false);
 
   const criarLinhaArea = (nomeArea = "", energia = "", pulsos = "", sessoesAbater = 1) => ({
@@ -1697,6 +1698,36 @@ function ViewAgenda({ clientes, atendentes }) {
       ),
     []
   );
+
+  const clienteBaixa = useMemo(() => {
+    if (!baixaAgendamento) return null;
+    return (
+      clientes.find((c) => c.id === baixaAgendamento.clienteId) ||
+      clientes.find(
+        (c) =>
+          (c.nome || "").trim().toLowerCase() ===
+          (baixaAgendamento.clienteNome || "").trim().toLowerCase()
+      ) ||
+      null
+    );
+  }, [baixaAgendamento, clientes]);
+
+  const pacotesClienteBaixa = useMemo(() => {
+    if (!clienteBaixa) return [];
+    return obterPacotesCliente(clienteBaixa).map((pct) => {
+      const compradas = Number(pct.contrato?.numSessoes) || 0;
+      const usadas = (pct.sessoesRealizadas || []).reduce(
+        (acc, s) => acc + (Number(s?.sessoesAbatidas) || 1),
+        0
+      );
+      return {
+        ...pct,
+        compradas,
+        usadas,
+        restantes: Math.max(0, compradas - usadas),
+      };
+    });
+  }, [clienteBaixa]);
 
   const salvarAgendamento = async (e) => {
     e.preventDefault();
@@ -1730,6 +1761,13 @@ function ViewAgenda({ clientes, atendentes }) {
       .split(/[,/+\n]+/)
       .map((s) => s.trim())
       .filter(Boolean);
+    const docCli =
+      clientes.find((c) => c.id === ag.clienteId) ||
+      clientes.find(
+        (c) => (c.nome || "").trim().toLowerCase() === (ag.clienteNome || "").trim().toLowerCase()
+      );
+    const ativoCli = docCli ? obterPacoteAtivo(docCli) : null;
+    setPacoteBaixaId(ativoCli?.id || docCli?.pacoteAtivoId || "pct-principal");
     setBaixaAgendamento(ag);
     setFototipo("III");
     setProfissionalBaixa(ag.tecnica || atendentes[0]?.nome || "Sara (Gerente)");
@@ -1761,13 +1799,7 @@ function ViewAgenda({ clientes, atendentes }) {
         atualizadoEm: serverTimestamp(),
       });
 
-      const clienteDoc =
-        clientes.find((c) => c.id === baixaAgendamento.clienteId) ||
-        clientes.find(
-          (c) =>
-            (c.nome || "").trim().toLowerCase() ===
-            (baixaAgendamento.clienteNome || "").trim().toLowerCase()
-        );
+      const clienteDoc = clienteBaixa;
 
       const novasEntradas = linhasValidas.map((l, idx) => ({
         id: `sess-${Date.now()}-${idx}`,
@@ -1785,7 +1817,7 @@ function ViewAgenda({ clientes, atendentes }) {
 
       if (clienteDoc) {
         const lista = obterPacotesCliente(clienteDoc);
-        const alvoId = clienteDoc.pacoteAtivoId || lista[0]?.id || "pct-principal";
+        const alvoId = pacoteBaixaId || clienteDoc.pacoteAtivoId || lista[0]?.id || "pct-principal";
         const novaLista = lista.length
           ? lista.map((p) =>
               p.id === alvoId
@@ -2077,6 +2109,62 @@ function ViewAgenda({ clientes, atendentes }) {
               <button type="button" onClick={() => setBaixaAgendamento(null)}>
                 <X className="w-4 h-4" />
               </button>
+            </div>
+
+            <div className="border rounded-xl p-3 bg-teal-50/50 border-teal-200 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-teal-950">Pacotes da cliente</span>
+                {!clienteBaixa && (
+                  <span className="text-[11px] text-amber-800 font-medium">
+                    Ficha não vinculada — baixa ficará só na agenda
+                  </span>
+                )}
+              </div>
+
+              {pacotesClienteBaixa.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {pacotesClienteBaixa.map((pct) => {
+                    const selecionado = (pacoteBaixaId || pacotesClienteBaixa[0]?.id) === pct.id;
+                    return (
+                      <button
+                        key={pct.id}
+                        type="button"
+                        onClick={() => setPacoteBaixaId(pct.id)}
+                        className={`text-left rounded-lg border p-2.5 transition ${
+                          selecionado
+                            ? "bg-white border-teal-600 ring-1 ring-teal-600"
+                            : "bg-white/70 border-slate-200 hover:border-teal-300"
+                        }`}
+                      >
+                        <div className="flex justify-between items-center gap-2">
+                          <span className="font-bold text-slate-800 truncate">
+                            {pct.nome || pct.contrato?.plano || "Pacote"}
+                          </span>
+                          {selecionado && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-teal-600 text-white">
+                              Ativo p/ baixa
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-600 mt-1">
+                          Compradas: <strong>{pct.compradas}</strong> • Usadas:{" "}
+                          <strong>{pct.usadas}</strong> • Restam:{" "}
+                          <strong className="text-teal-800">{pct.restantes}</strong>
+                        </p>
+                        <p className="text-[10px] text-slate-500">
+                          Validade: {formatarDataBR(pct.contrato?.validadeAte)}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                clienteBaixa && (
+                  <p className="text-[11px] text-slate-600">
+                    Nenhum pacote encontrado na ficha desta cliente.
+                  </p>
+                )
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
