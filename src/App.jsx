@@ -1911,6 +1911,7 @@ function ViewAgenda({ clientes, atendentes }) {
   const emDoisDias = somarDiasIso(2);
   const [dataFiltro, setDataFiltro] = useState(hoje);
   const [buscaNomeAgenda, setBuscaNomeAgenda] = useState("");
+  const [buscaClienteAgenda, setBuscaClienteAgenda] = useState("");
   const [agendamentos, setAgendamentos] = useState([]);
   const [editandoAgId, setEditandoAgId] = useState(null);
   const [sala, setSala] = useState("SALA 01");
@@ -1927,6 +1928,35 @@ function ViewAgenda({ clientes, atendentes }) {
     () => (Array.isArray(atendentes) ? atendentes.filter((a) => a?.nome) : []),
     [atendentes]
   );
+
+  const clientesOrdenados = useMemo(
+    () => [...clientes].sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt-BR")),
+    [clientes]
+  );
+
+  const clientesFiltradosAgenda = useMemo(() => {
+    const termo = normalizarTexto(buscaClienteAgenda);
+    if (!termo) return clientesOrdenados;
+    return clientesOrdenados.filter((c) =>
+      normalizarTexto(`${c.nome || ""} ${c.cpf || ""} ${c.celular || ""}`).includes(termo)
+    );
+  }, [clientesOrdenados, buscaClienteAgenda]);
+
+  const mapaClientesPorId = useMemo(
+    () => Object.fromEntries(clientes.map((c) => [c.id, c])),
+    [clientes]
+  );
+
+  const resolverCelularAgendamento = (ag) => {
+    if (ag?.celular) return ag.celular;
+    if (ag?.clienteId && mapaClientesPorId[ag.clienteId]?.celular) {
+      return mapaClientesPorId[ag.clienteId].celular;
+    }
+    const alvo = clientes.find(
+      (c) => normalizarTexto(c.nome || "") === normalizarTexto(ag?.clienteNome || "")
+    );
+    return alvo?.celular || "";
+  };
 
   // Modal de baixa ao concluir sessão (por área + pacotes da cliente)
   const [baixaAgendamento, setBaixaAgendamento] = useState(null);
@@ -2006,6 +2036,7 @@ function ViewAgenda({ clientes, atendentes }) {
     setClienteId("");
     setClienteNome("");
     setCelular("");
+    setBuscaClienteAgenda("");
     setRegiao("");
   };
 
@@ -2135,7 +2166,7 @@ function ViewAgenda({ clientes, atendentes }) {
           </h3>
           {doisDiasAntes.map((a) => {
             const zap = formatarWhatsAppLink(
-              a.celular,
+              resolverCelularAgendamento(a),
               `Olá ${a.clienteNome}! Lembrete da sessão em ${formatarDataBR(a.data)} às ${a.hora} (${a.regiao}). Podemos confirmar?`
             );
             return (
@@ -2156,7 +2187,7 @@ function ViewAgenda({ clientes, atendentes }) {
           </h3>
           {confirmadosManha.map((a) => {
             const zap = formatarWhatsAppLink(
-              a.celular,
+              resolverCelularAgendamento(a),
               `Bom dia ${a.clienteNome}! Aviso da sessão CONFIRMADA hoje às ${a.hora} na Befree Mamanguape.`
             );
             return (
@@ -2180,13 +2211,20 @@ function ViewAgenda({ clientes, atendentes }) {
         </div>
         <div className="space-y-1">
           <label className="font-semibold text-slate-600">Cliente (vincular ficha)</label>
+          <input
+            value={buscaClienteAgenda}
+            onChange={(e) => setBuscaClienteAgenda(e.target.value)}
+            placeholder="Buscar nome, CPF ou celular..."
+            className="w-full border rounded-lg px-3 py-1.5 mb-1 bg-slate-50"
+          />
           <select
             value={clienteId}
             onChange={(e) => {
-              setClienteId(e.target.value);
-              const c = clientes.find((x) => x.id === e.target.value);
+              const idEscolhido = e.target.value;
+              setClienteId(idEscolhido);
+              const c = clientes.find((x) => x.id === idEscolhido);
               if (c) {
-                setClienteNome(c.nome);
+                setClienteNome(c.nome || "");
                 setCelular(c.celular || "");
                 setRegiao(c.contrato?.servicos || "");
               }
@@ -2194,7 +2232,11 @@ function ViewAgenda({ clientes, atendentes }) {
             className="w-full border rounded-lg px-3 py-2 bg-white"
           >
             <option value="">Selecionar cliente...</option>
-            {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            {clientesFiltradosAgenda.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nome} {c.cpf ? `• ${c.cpf}` : ""}
+              </option>
+            ))}
           </select>
         </div>
         <div className="space-y-1">
@@ -2300,59 +2342,84 @@ function ViewAgenda({ clientes, atendentes }) {
                     });
                     return (
                       <div key={nomeSala} className={`p-1.5 space-y-1.5 ${idx < SALAS_AGENDA.length - 1 ? "border-r" : ""} ${nomeSala.includes("ENCAIXES") ? "bg-amber-50/15" : "bg-white"}`}>
-                        {itens.map((a) => (
-                          <div key={a.id} className={`rounded-lg border p-2 text-[11px] space-y-1 ${STATUS_AGENDAMENTO_CORES[a.status] || STATUS_AGENDAMENTO_CORES.Agendado}`}>
-                            <div className="flex justify-between items-start gap-1">
-                              <span className="font-bold">
-                                {a.horaInicio || a.hora}{a.horaFim ? `–${a.horaFim}` : ""} • {a.clienteNome}
-                              </span>
-                              <div className="flex gap-1 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditandoAgId(a.id);
-                                    setSala(a.sala || "SALA 01");
-                                    setClienteId(a.clienteId || "");
-                                    setClienteNome(a.clienteNome);
-                                    setCelular(a.celular || "");
-                                    setData(a.data);
-                                    setHoraInicio(a.horaInicio || a.hora || "08:00");
-                                    setHoraFim(a.horaFim || adicionarMinutosHora(a.horaInicio || a.hora || "08:00", 30));
-                                    setRegiao(a.regiao || "");
-                                    setTecnica(a.tecnica || "");
-                                  }}
-                                  className="p-0.5 bg-white/80 rounded"
-                                  title="Editar"
-                                >
-                                  <Edit3 className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => deleteDoc(doc(db, "agendamentos", a.id))}
-                                  className="p-0.5 bg-white/80 rounded text-rose-700"
-                                  title="Excluir"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
+                        {itens.map((a) => {
+                          const zapLink = formatarWhatsAppLink(
+                            resolverCelularAgendamento(a),
+                            `Olá ${a.clienteNome}! Tudo bem? Falamos da Befree Mamanguape sobre sua sessão de ${formatarDataBR(a.data)} às ${a.horaInicio || a.hora}.`
+                          );
+                          return (
+                            <div key={a.id} className={`rounded-lg border p-2 text-[11px] space-y-1 ${STATUS_AGENDAMENTO_CORES[a.status] || STATUS_AGENDAMENTO_CORES.Agendado}`}>
+                              <div className="flex justify-between items-start gap-1">
+                                <span className="font-bold">
+                                  {a.horaInicio || a.hora}{a.horaFim ? `–${a.horaFim}` : ""} • {a.clienteNome}
+                                </span>
+                                <div className="flex gap-1 shrink-0 items-center">
+                                  {zapLink ? (
+                                    <a
+                                      href={zapLink}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="p-0.5 bg-emerald-600 text-white rounded hover:bg-emerald-700"
+                                      title="Abrir WhatsApp da cliente"
+                                    >
+                                      <MessageCircle className="w-3.5 h-3.5" />
+                                    </a>
+                                  ) : (
+                                    <span
+                                      className="p-0.5 bg-white/50 text-slate-400 rounded cursor-not-allowed"
+                                      title="Sem celular cadastrado"
+                                    >
+                                      <MessageCircle className="w-3.5 h-3.5" />
+                                    </span>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditandoAgId(a.id);
+                                      setSala(a.sala || "SALA 01");
+                                      setClienteId(a.clienteId || "");
+                                      setClienteNome(a.clienteNome);
+                                      setCelular(resolverCelularAgendamento(a));
+                                      setData(a.data);
+                                      setHoraInicio(a.horaInicio || a.hora || "08:00");
+                                      setHoraFim(a.horaFim || adicionarMinutosHora(a.horaInicio || a.hora || "08:00", 30));
+                                      setRegiao(a.regiao || "");
+                                      setTecnica(a.tecnica || "");
+                                    }}
+                                    className="p-0.5 bg-white/80 rounded"
+                                    title="Editar"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteDoc(doc(db, "agendamentos", a.id))}
+                                    className="p-0.5 bg-white/80 rounded text-rose-700"
+                                    title="Excluir"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
                               </div>
+                              <p className="truncate"><strong>Áreas:</strong> {a.regiao}</p>
+                              <select
+                                translate="no"
+                                value={a.status || "Agendado"}
+                                onChange={async (e) => {
+                                  const novoStatus = e.target.value;
+                                  if (novoStatus === "Concluído") {
+                                    abrirModalBaixa(a);
+                                  } else {
+                                    await updateDoc(doc(db, "agendamentos", a.id), { status: novoStatus });
+                                  }
+                                }}
+                                className="w-full border rounded px-1.5 py-0.5 text-[10px] bg-white"
+                              >
+                                {Object.keys(STATUS_AGENDAMENTO_CORES).map((st) => <option key={st} value={st}>{st}</option>)}
+                              </select>
                             </div>
-                            <p className="truncate"><strong>Áreas:</strong> {a.regiao}</p>
-                            <select
-                              value={a.status || "Agendado"}
-                              onChange={async (e) => {
-                                const novoStatus = e.target.value;
-                                if (novoStatus === "Concluído") {
-                                  abrirModalBaixa(a);
-                                } else {
-                                  await updateDoc(doc(db, "agendamentos", a.id), { status: novoStatus });
-                                }
-                              }}
-                              className="w-full border rounded px-1.5 py-0.5 text-[10px] bg-white"
-                            >
-                              {Object.keys(STATUS_AGENDAMENTO_CORES).map((st) => <option key={st}>{st}</option>)}
-                            </select>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     );
                   })}
