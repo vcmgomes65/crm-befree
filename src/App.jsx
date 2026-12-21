@@ -68,6 +68,26 @@ const db = getFirestore(app);
 const ASSINATURA_EMPRESA_SVG = "/assinatura-befree.png";
 const EMAIL_ADMIN = "vcmgomes@gmail.com";
 
+const AREAS_FOTODEPILACAO = [
+  "Buço",
+  "Mento",
+  "Face",
+  "Axila",
+  "Virilha",
+  "Perianal",
+  "Linha alba",
+  "Meia perna",
+  "Pernas completas",
+  "Peito",
+  "Aréola",
+  "Abdômen",
+  "Dorsal",
+  "Lombar",
+  "Nuca",
+  "Glúteos",
+  "Braço",
+];
+
 const COMO_CONHECEU = [
   "Vitrine da Loja", "Indicação", "Facebook", "Google",
   "Outdoor", "Parceria", "Panfleto", "Instagram",
@@ -259,18 +279,34 @@ const formatarDataBR = (iso) => {
   const p = iso.split("-");
   return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso;
 };
+const parseIsoLocal = (iso) => {
+  const [y, m, d] = (iso || "").split("-").map(Number);
+  return new Date(y || 2026, (m || 1) - 1, d || 1);
+};
+const toIsoLocal = (dt) => {
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+};
 const somarDiasIso = (diasOffset) => {
   const dt = new Date();
   dt.setDate(dt.getDate() + diasOffset);
-  return dt.toISOString().split("T")[0];
+  return toIsoLocal(dt);
+};
+const deslocarPeriodoIso = (iso, modo, delta) => {
+  const dt = parseIsoLocal(iso);
+  if (modo === "dia") dt.setDate(dt.getDate() + delta);
+  else if (modo === "semana") dt.setDate(dt.getDate() + delta * 7);
+  else dt.setMonth(dt.getMonth() + delta);
+  return toIsoLocal(dt);
 };
 const somarDiasBase = (dataBaseIso, dias) => {
-  const hojeIso = new Date().toISOString().split("T")[0];
+  const hojeIso = toIsoLocal(new Date());
   const baseStr = dataBaseIso && dataBaseIso >= hojeIso ? dataBaseIso : hojeIso;
-  const [ano, mes, dia] = baseStr.split("-").map(Number);
-  const dt = new Date(ano, mes - 1, dia);
+  const dt = parseIsoLocal(baseStr);
   dt.setDate(dt.getDate() + dias);
-  return dt.toISOString().split("T")[0];
+  return toIsoLocal(dt);
 };
 
 async function prolongarValidadeNoFirebase(clienteId, nomeCliente, validadeAtual) {
@@ -749,7 +785,7 @@ function ViewContratoVenda({ clientes, pacotes }) {
     if (idPacote === "novo") {
       setContrato({
         ...criarContratoVazio(),
-        dataContrato: new Date().toISOString().split("T")[0],
+        dataContrato: toIsoLocal(new Date()),
         assinaturaEmpresa: ASSINATURA_EMPRESA_SVG,
       });
       return;
@@ -770,7 +806,7 @@ function ViewContratoVenda({ clientes, pacotes }) {
     setPacoteSelecionadoId("novo");
     setContrato({
       ...criarContratoVazio(),
-      dataContrato: new Date().toISOString().split("T")[0],
+      dataContrato: toIsoLocal(new Date()),
       assinaturaEmpresa: ASSINATURA_EMPRESA_SVG,
     });
   };
@@ -1001,7 +1037,7 @@ function ViewContratoVenda({ clientes, pacotes }) {
                     nome: payloadContrato.plano || "Novo Pacote",
                     contrato: payloadContrato,
                     sessoesRealizadas: [],
-                    criadoEm: payloadContrato.dataContrato || new Date().toISOString().split("T")[0],
+                    criadoEm: payloadContrato.dataContrato || toIsoLocal(new Date()),
                   },
                   ...listaAtual,
                 ];
@@ -1058,7 +1094,7 @@ function ViewContratoVenda({ clientes, pacotes }) {
 }
 
 function ViewAcrescentarPacote({ clientes, userEmail }) {
-  const hoje = new Date().toISOString().split("T")[0];
+  const hoje = toIsoLocal(new Date());
   const [buscaCli, setBuscaCli] = useState("");
   const [clienteId, setClienteId] = useState(clientes[0]?.id || "");
   const [area, setArea] = useState("");
@@ -1630,7 +1666,7 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [] }) {
           nome: contratoImportado.plano,
           contrato: contratoImportado,
           sessoesRealizadas: sessoes,
-          criadoEm: new Date().toISOString().split("T")[0],
+          criadoEm: toIsoLocal(new Date()),
         },
         ...obterPacotesCliente(alvo),
       ];
@@ -1922,10 +1958,11 @@ function FormularioAnamnese({ dados, setDados, onSave, salvando, modoPublico = f
 }
 
 function ViewAgenda({ clientes, atendentes }) {
-  const hoje = new Date().toISOString().split("T")[0];
+  const hoje = toIsoLocal(new Date());
   const emDoisDias = somarDiasIso(2);
   const formAgendaRef = useRef(null);
   const [dataFiltro, setDataFiltro] = useState(hoje);
+  const [modoVisualizacao, setModoVisualizacao] = useState("dia"); // "dia" | "semana" | "mes"
   const [buscaNomeAgenda, setBuscaNomeAgenda] = useState("");
   const [buscaClienteAgenda, setBuscaClienteAgenda] = useState("");
   const [agendamentos, setAgendamentos] = useState([]);
@@ -1937,7 +1974,8 @@ function ViewAgenda({ clientes, atendentes }) {
   const [data, setData] = useState(hoje);
   const [horaInicio, setHoraInicio] = useState("08:00");
   const [horaFim, setHoraFim] = useState("08:30");
-  const [regiao, setRegiao] = useState("");
+  const [areasSelecionadas, setAreasSelecionadas] = useState([]);
+  const [areaExtra, setAreaExtra] = useState("");
   const [observacoes, setObservacoes] = useState("");
   const [tecnica, setTecnica] = useState(atendentes[0]?.nome || "");
 
@@ -1999,6 +2037,26 @@ function ViewAgenda({ clientes, atendentes }) {
     []
   );
 
+  const toggleAreaAgenda = (nomeArea) => {
+    setAreasSelecionadas((prev) =>
+      prev.includes(nomeArea) ? prev.filter((x) => x !== nomeArea) : [...prev, nomeArea]
+    );
+  };
+
+  const montarRegiaoFinal = () => {
+    const extras = areaExtra
+      .split(/[,/+\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const combinadas = [...areasSelecionadas];
+    for (const ex of extras) {
+      if (!combinadas.some((a) => normalizarTexto(a) === normalizarTexto(ex))) {
+        combinadas.push(ex);
+      }
+    }
+    return combinadas.join(", ") || "Área";
+  };
+
   const clienteBaixa = useMemo(() => {
     if (!baixaAgendamento) return null;
     return (
@@ -2036,10 +2094,23 @@ function ViewAgenda({ clientes, atendentes }) {
     setCelular("");
     setBuscaClienteAgenda("");
     setRegiao("");
+    setAreasSelecionadas([]);
+    setAreaExtra("");
     setObservacoes("");
   };
 
   const iniciarEdicaoAgendamento = (ag) => {
+    const partes = (ag.regiao || "")
+      .split(/[,/+\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const conhecidas = partes.filter((p) =>
+      AREAS_FOTODEPILACAO.some((af) => normalizarTexto(af) === normalizarTexto(p))
+    );
+    const outras = partes.filter(
+      (p) => !AREAS_FOTODEPILACAO.some((af) => normalizarTexto(af) === normalizarTexto(p))
+    );
+
     setEditandoAgId(ag.id);
     setSala(ag.sala || "SALA 01");
     setClienteId(ag.clienteId || "");
@@ -2050,6 +2121,8 @@ function ViewAgenda({ clientes, atendentes }) {
     setHoraInicio(ag.horaInicio || ag.hora || "08:00");
     setHoraFim(ag.horaFim || adicionarMinutosHora(ag.horaInicio || ag.hora || "08:00", 30));
     setRegiao(ag.regiao || "");
+    setAreasSelecionadas(conhecidas);
+    setAreaExtra(outras.join(", "));
     setObservacoes(ag.observacoes || "");
     setTecnica(ag.tecnica || opcoesAtendentes[0]?.nome || "");
     formAgendaRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -2062,6 +2135,7 @@ function ViewAgenda({ clientes, atendentes }) {
       alert("Selecione uma cliente antes de agendar.");
       return;
     }
+    const regiaoFinal = montarRegiaoFinal();
     const payload = {
       sala,
       clienteId: clienteId || null,
@@ -2071,7 +2145,7 @@ function ViewAgenda({ clientes, atendentes }) {
       hora: horaInicio,
       horaInicio,
       horaFim: horaFim || adicionarMinutosHora(horaInicio, 30),
-      regiao: regiao.trim() || "Área",
+      regiao: regiaoFinal,
       observacoes: observacoes.trim(),
       tecnica: tecnica || opcoesAtendentes[0]?.nome || "",
     };
@@ -2199,6 +2273,42 @@ function ViewAgenda({ clientes, atendentes }) {
     (a) => a.data === hoje && a.status === "Confirmado" && (a.hora || "00:00") < "12:00"
   );
   const termoBusca = normalizarTexto(buscaNomeAgenda);
+
+  const diasDaSemana = useMemo(() => {
+    const base = parseIsoLocal(dataFiltro);
+    const diaSemana = base.getDay(); // 0=Dom..6=Sab
+    const inicio = new Date(base);
+    inicio.setDate(base.getDate() - diaSemana);
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(inicio);
+      d.setDate(inicio.getDate() + i);
+      return toIsoLocal(d);
+    });
+  }, [dataFiltro]);
+
+  const diasDoMes = useMemo(() => {
+    const base = parseIsoLocal(dataFiltro);
+    const ano = base.getFullYear();
+    const mes = base.getMonth();
+    const primeiroDiaSemana = new Date(ano, mes, 1).getDay();
+    const totalDiasMes = new Date(ano, mes + 1, 0).getDate();
+    const celulas = [];
+    for (let i = 0; i < primeiroDiaSemana; i++) celulas.push(null);
+    for (let d = 1; d <= totalDiasMes; d++) {
+      celulas.push(toIsoLocal(new Date(ano, mes, d)));
+    }
+    return celulas;
+  }, [dataFiltro]);
+
+  const tituloPeriodo = useMemo(() => {
+    if (modoVisualizacao === "dia") return formatarDataBR(dataFiltro);
+    if (modoVisualizacao === "semana") {
+      return `${formatarDataBR(diasDaSemana[0])} – ${formatarDataBR(diasDaSemana[6])}`;
+    }
+    const base = parseIsoLocal(dataFiltro);
+    return base.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  }, [modoVisualizacao, dataFiltro, diasDaSemana]);
+
   const listaDoDia = agendamentos
     .filter((a) => {
       if (a.data !== dataFiltro) return false;
@@ -2206,6 +2316,100 @@ function ViewAgenda({ clientes, atendentes }) {
       return normalizarTexto(a.clienteNome || "").includes(termoBusca);
     })
     .sort((a, b) => (a.hora || "").localeCompare(b.hora || ""));
+
+  const agendamentosFiltradosPeriodo = useMemo(() => {
+    return agendamentos
+      .filter((a) => {
+        if (!termoBusca) return true;
+        return normalizarTexto(a.clienteNome || "").includes(termoBusca);
+      })
+      .sort((a, b) => (a.hora || "").localeCompare(b.hora || ""));
+  }, [agendamentos, termoBusca]);
+
+  const renderCartaoAgendamento = (a) => {
+    const zapLink = formatarWhatsAppLink(
+      resolverCelularAgendamento(a),
+      `Olá ${a.clienteNome}! Tudo bem? Falamos da Befree Mamanguape sobre sua sessão de ${formatarDataBR(a.data)} às ${a.horaInicio || a.hora}.`
+    );
+    return (
+      <div
+        key={a.id}
+        className={`rounded-lg border p-2 text-[11px] space-y-1 ${
+          STATUS_AGENDAMENTO_CORES[a.status] || STATUS_AGENDAMENTO_CORES.Agendado
+        }`}
+      >
+        <div className="flex justify-between items-start gap-1">
+          <span className="font-bold">
+            {a.horaInicio || a.hora}
+            {a.horaFim ? `–${a.horaFim}` : ""} • {a.clienteNome}
+          </span>
+          <div className="flex gap-1 shrink-0 items-center">
+            {zapLink ? (
+              <a
+                href={zapLink}
+                target="_blank"
+                rel="noreferrer"
+                className="p-0.5 bg-emerald-600 text-white rounded hover:bg-emerald-700"
+                title="Abrir WhatsApp da cliente"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+              </a>
+            ) : (
+              <span
+                className="p-0.5 bg-white/50 text-slate-400 rounded cursor-not-allowed"
+                title="Sem celular cadastrado"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => iniciarEdicaoAgendamento(a)}
+              className="p-0.5 bg-white/80 rounded hover:bg-white"
+              title="Editar"
+            >
+              <Edit3 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => deleteDoc(doc(db, "agendamentos", a.id))}
+              className="p-0.5 bg-white/80 rounded text-rose-700"
+              title="Excluir"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+        <p className="truncate">
+          <strong>Áreas:</strong> {a.regiao}
+        </p>
+        {a.observacoes && (
+          <p className="text-[10px] opacity-90 break-words">
+            <strong>Obs.:</strong> {a.observacoes}
+          </p>
+        )}
+        <select
+          translate="no"
+          value={a.status || "Agendado"}
+          onChange={async (e) => {
+            const novoStatus = e.target.value;
+            if (novoStatus === "Concluído") {
+              abrirModalBaixa(a);
+            } else {
+              await updateDoc(doc(db, "agendamentos", a.id), { status: novoStatus });
+            }
+          }}
+          className="w-full border rounded px-1.5 py-0.5 text-[10px] bg-white"
+        >
+          {Object.keys(STATUS_AGENDAMENTO_CORES).map((st) => (
+            <option key={st} value={st}>
+              {st}
+            </option>
+          ))}
+        </select>
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-5">
@@ -2277,7 +2481,6 @@ function ViewAgenda({ clientes, atendentes }) {
                 if (c) {
                   setClienteNome(c.nome || "");
                   setCelular(c.celular || "");
-                  setRegiao(c.contrato?.servicos || "");
                 } else {
                   setClienteNome("");
                 }
@@ -2337,8 +2540,52 @@ function ViewAgenda({ clientes, atendentes }) {
           />
         </div>
         <div className="space-y-1">
-          <label className="font-semibold text-slate-600">Áreas</label>
-          <input placeholder="Áreas" value={regiao} onChange={(e) => setRegiao(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
+          <label className="font-semibold text-slate-600">Áreas selecionadas</label>
+          <div className="border rounded-lg px-3 py-2 bg-slate-50 min-h-[34px] text-slate-700 font-medium">
+            {montarRegiaoFinal() === "Área" && !areasSelecionadas.length && !areaExtra.trim()
+              ? "Nenhuma área selecionada"
+              : montarRegiaoFinal()}
+          </div>
+        </div>
+
+        <div className="sm:col-span-4 space-y-2 border rounded-xl p-3 bg-slate-50/70">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-slate-700">Áreas para fotodepilação (uma ou mais)</span>
+            {areasSelecionadas.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setAreasSelecionadas([])}
+                className="text-[11px] text-rose-600 font-semibold"
+              >
+                Limpar áreas
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {AREAS_FOTODEPILACAO.map((nomeArea) => {
+              const ativa = areasSelecionadas.includes(nomeArea);
+              return (
+                <button
+                  key={nomeArea}
+                  type="button"
+                  onClick={() => toggleAreaAgenda(nomeArea)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${
+                    ativa
+                      ? "bg-teal-600 text-white border-teal-700"
+                      : "bg-white text-slate-700 border-slate-300 hover:border-teal-400"
+                  }`}
+                >
+                  {nomeArea}
+                </button>
+              );
+            })}
+          </div>
+          <input
+            value={areaExtra}
+            onChange={(e) => setAreaExtra(e.target.value)}
+            placeholder="Outra área (opcional, ex.: Barba, Costas)"
+            className="w-full border rounded-lg px-3 py-1.5 bg-white text-xs"
+          />
         </div>
 
         <div className="sm:col-span-4 space-y-1">
@@ -2369,7 +2616,30 @@ function ViewAgenda({ clientes, atendentes }) {
 
       <div className="bg-white rounded-2xl border shadow-sm overflow-x-auto">
         <div className="px-4 py-3 border-b bg-slate-50 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-bold text-slate-800">Agenda por Salas (08:00 – 18:00 • {formatarDataBR(dataFiltro)})</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-bold text-slate-800 capitalize">
+              Agenda • {tituloPeriodo}
+            </h3>
+            <div className="inline-flex rounded-lg border bg-white p-0.5 text-xs">
+              {[
+                ["dia", "Dia"],
+                ["semana", "Semana"],
+                ["mes", "Mês"],
+              ].map(([id, rotulo]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setModoVisualizacao(id)}
+                  className={`px-2.5 py-1 rounded-md font-semibold ${
+                    modoVisualizacao === id ? "bg-teal-600 text-white" : "text-slate-700"
+                  }`}
+                >
+                  {rotulo}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
@@ -2380,121 +2650,193 @@ function ViewAgenda({ clientes, atendentes }) {
                 className="border rounded-lg pl-8 pr-2.5 py-1 text-xs bg-white w-44"
               />
             </div>
-            <input type="date" value={dataFiltro} onChange={(e) => setDataFiltro(e.target.value)} className="border rounded-lg px-2.5 py-1 text-xs bg-white" />
-            <button type="button" onClick={() => setDataFiltro(hoje)} className="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-700 text-xs font-semibold">Hoje</button>
+            <button
+              type="button"
+              onClick={() => setDataFiltro((prev) => deslocarPeriodoIso(prev, modoVisualizacao, -1))}
+              className="p-1.5 rounded-lg border bg-white text-slate-700 hover:bg-slate-100"
+              title="Anterior"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <input
+              type="date"
+              value={dataFiltro}
+              onChange={(e) => setDataFiltro(e.target.value)}
+              className="border rounded-lg px-2.5 py-1 text-xs bg-white"
+            />
+            <button
+              type="button"
+              onClick={() => setDataFiltro(hoje)}
+              className="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-700 text-xs font-semibold"
+            >
+              Hoje
+            </button>
+            <button
+              type="button"
+              onClick={() => setDataFiltro((prev) => deslocarPeriodoIso(prev, modoVisualizacao, 1))}
+              className="px-2.5 py-1 rounded-lg bg-teal-600 text-white text-xs font-semibold flex items-center gap-1"
+              title="Próximo"
+            >
+              Próximo <ChevronRight className="w-4 h-4" />
+            </button>
           </div>
         </div>
 
-        <div className="min-w-[980px]">
-          <div className="grid grid-cols-[68px_1fr_1fr_1fr_1fr] border-b bg-slate-100/80 text-xs font-bold">
-            <div className="p-2.5 text-center text-slate-500 border-r">Hora</div>
-            {SALAS_AGENDA.map((nomeSala, idx) => (
-              <div key={nomeSala} className={`p-2.5 text-center ${idx < SALAS_AGENDA.length - 1 ? "border-r" : ""} ${nomeSala.includes("ENCAIXES") ? "text-amber-900 bg-amber-50/50" : "text-teal-900"}`}>
-                {nomeSala}
-              </div>
-            ))}
-          </div>
+        {modoVisualizacao === "dia" && (
+          <div className="min-w-[980px]">
+            <div className="grid grid-cols-[68px_1fr_1fr_1fr_1fr] border-b bg-slate-100/80 text-xs font-bold">
+              <div className="p-2.5 text-center text-slate-500 border-r">Hora</div>
+              {SALAS_AGENDA.map((nomeSala, idx) => (
+                <div
+                  key={nomeSala}
+                  className={`p-2.5 text-center ${
+                    idx < SALAS_AGENDA.length - 1 ? "border-r" : ""
+                  } ${nomeSala.includes("ENCAIXES") ? "text-amber-900 bg-amber-50/50" : "text-teal-900"}`}
+                >
+                  {nomeSala}
+                </div>
+              ))}
+            </div>
 
-          <div className="divide-y">
-            {HORARIOS_GRADE.map((slot) => {
-              const prefixo = slot.slice(0, 2);
-              const ehCheia = slot.endsWith(":00");
-              return (
-                <div key={slot} className="grid grid-cols-[68px_1fr_1fr_1fr_1fr] min-h-[54px]">
-                  <div className="p-2 text-right pr-2.5 text-[11px] font-semibold text-slate-500 border-r bg-slate-50/50">
-                    {slot}
+            <div className="divide-y">
+              {HORARIOS_GRADE.map((slot) => {
+                const prefixo = slot.slice(0, 2);
+                const ehCheia = slot.endsWith(":00");
+                return (
+                  <div key={slot} className="grid grid-cols-[68px_1fr_1fr_1fr_1fr] min-h-[54px]">
+                    <div className="p-2 text-right pr-2.5 text-[11px] font-semibold text-slate-500 border-r bg-slate-50/50">
+                      {slot}
+                    </div>
+                    {SALAS_AGENDA.map((nomeSala, idx) => {
+                      const itens = listaDoDia.filter((a) => {
+                        const s = a.sala || "SALA 01";
+                        if (s !== nomeSala) return false;
+                        const h = a.horaInicio || a.hora || "00:00";
+                        return ehCheia
+                          ? h.startsWith(`${prefixo}:`) && Number(h.slice(3, 5)) < 30
+                          : h.startsWith(`${prefixo}:`) && Number(h.slice(3, 5)) >= 30;
+                      });
+                      return (
+                        <div
+                          key={nomeSala}
+                          className={`p-1.5 space-y-1.5 ${
+                            idx < SALAS_AGENDA.length - 1 ? "border-r" : ""
+                          } ${nomeSala.includes("ENCAIXES") ? "bg-amber-50/15" : "bg-white"}`}
+                        >
+                          {itens.map((a) => renderCartaoAgendamento(a))}
+                        </div>
+                      );
+                    })}
                   </div>
-                  {SALAS_AGENDA.map((nomeSala, idx) => {
-                    const itens = listaDoDia.filter((a) => {
-                      const s = a.sala || "SALA 01";
-                      if (s !== nomeSala) return false;
-                      const h = a.horaInicio || a.hora || "00:00";
-                      return ehCheia
-                        ? h.startsWith(`${prefixo}:`) && Number(h.slice(3, 5)) < 30
-                        : h.startsWith(`${prefixo}:`) && Number(h.slice(3, 5)) >= 30;
-                    });
-                    return (
-                      <div key={nomeSala} className={`p-1.5 space-y-1.5 ${idx < SALAS_AGENDA.length - 1 ? "border-r" : ""} ${nomeSala.includes("ENCAIXES") ? "bg-amber-50/15" : "bg-white"}`}>
-                        {itens.map((a) => {
-                          const zapLink = formatarWhatsAppLink(
-                            resolverCelularAgendamento(a),
-                            `Olá ${a.clienteNome}! Tudo bem? Falamos da Befree Mamanguape sobre sua sessão de ${formatarDataBR(a.data)} às ${a.horaInicio || a.hora}.`
-                          );
-                          return (
-                            <div key={a.id} className={`rounded-lg border p-2 text-[11px] space-y-1 ${STATUS_AGENDAMENTO_CORES[a.status] || STATUS_AGENDAMENTO_CORES.Agendado}`}>
-                              <div className="flex justify-between items-start gap-1">
-                                <span className="font-bold">
-                                  {a.horaInicio || a.hora}{a.horaFim ? `–${a.horaFim}` : ""} • {a.clienteNome}
-                                </span>
-                                <div className="flex gap-1 shrink-0 items-center">
-                                  {zapLink ? (
-                                    <a
-                                      href={zapLink}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="p-0.5 bg-emerald-600 text-white rounded hover:bg-emerald-700"
-                                      title="Abrir WhatsApp da cliente"
-                                    >
-                                      <MessageCircle className="w-3.5 h-3.5" />
-                                    </a>
-                                  ) : (
-                                    <span
-                                      className="p-0.5 bg-white/50 text-slate-400 rounded cursor-not-allowed"
-                                      title="Sem celular cadastrado"
-                                    >
-                                      <MessageCircle className="w-3.5 h-3.5" />
-                                    </span>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() => iniciarEdicaoAgendamento(a)}
-                                    className="p-0.5 bg-white/80 rounded hover:bg-white"
-                                    title="Editar"
-                                  >
-                                    <Edit3 className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => deleteDoc(doc(db, "agendamentos", a.id))}
-                                    className="p-0.5 bg-white/80 rounded text-rose-700"
-                                    title="Excluir"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              </div>
-                              <p className="truncate"><strong>Áreas:</strong> {a.regiao}</p>
-                              {a.observacoes && (
-                                <p className="text-[10px] opacity-90 break-words">
-                                  <strong>Obs.:</strong> {a.observacoes}
-                                </p>
-                              )}
-                              <select
-                                translate="no"
-                                value={a.status || "Agendado"}
-                                onChange={async (e) => {
-                                  const novoStatus = e.target.value;
-                                  if (novoStatus === "Concluído") {
-                                    abrirModalBaixa(a);
-                                  } else {
-                                    await updateDoc(doc(db, "agendamentos", a.id), { status: novoStatus });
-                                  }
-                                }}
-                                className="w-full border rounded px-1.5 py-0.5 text-[10px] bg-white"
-                              >
-                                {Object.keys(STATUS_AGENDAMENTO_CORES).map((st) => <option key={st} value={st}>{st}</option>)}
-                              </select>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    );
-                  })}
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {modoVisualizacao === "semana" && (
+          <div className="min-w-[980px] grid grid-cols-7 divide-x">
+            {diasDaSemana.map((diaIso) => {
+              const dt = parseIsoLocal(diaIso);
+              const itensDia = agendamentosFiltradosPeriodo.filter((a) => a.data === diaIso);
+              return (
+                <div key={diaIso} className="min-h-[280px] flex flex-col">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDataFiltro(diaIso);
+                      setModoVisualizacao("dia");
+                    }}
+                    className={`p-2 text-center border-b text-xs font-bold hover:bg-teal-50 ${
+                      diaIso === hoje ? "bg-teal-50 text-teal-900" : "bg-slate-50 text-slate-700"
+                    }`}
+                  >
+                    <div className="capitalize">
+                      {dt.toLocaleDateString("pt-BR", { weekday: "short" })}
+                    </div>
+                    <div>{formatarDataBR(diaIso).slice(0, 5)}</div>
+                  </button>
+                  <div className="p-1.5 space-y-1.5 flex-1 bg-white">
+                    {itensDia.map((a) => renderCartaoAgendamento(a))}
+                  </div>
                 </div>
               );
             })}
           </div>
-        </div>
+        )}
+
+        {modoVisualizacao === "mes" && (
+          <div className="min-w-[780px]">
+            <div className="grid grid-cols-7 border-b bg-slate-100/80 text-xs font-bold text-slate-600">
+              {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((d) => (
+                <div key={d} className="p-2 text-center border-r last:border-r-0">
+                  {d}
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-7 divide-x divide-y">
+              {diasDoMes.map((diaIso, idx) => {
+                if (!diaIso) {
+                  return <div key={`empty-${idx}`} className="min-h-[115px] bg-slate-50/50" />;
+                }
+                const itensDia = agendamentosFiltradosPeriodo.filter((a) => a.data === diaIso);
+                const diaNum = diaIso.slice(8, 10);
+                return (
+                  <div
+                    key={diaIso}
+                    className={`min-h-[115px] p-1.5 space-y-1 ${
+                      diaIso === hoje ? "bg-teal-50/50" : "bg-white"
+                    }`}
+                  >
+                    <div className="flex justify-between items-center">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDataFiltro(diaIso);
+                          setModoVisualizacao("dia");
+                        }}
+                        className={`text-xs font-bold px-1.5 py-0.5 rounded hover:bg-teal-100 ${
+                          diaIso === hoje ? "bg-teal-600 text-white" : "text-slate-700"
+                        }`}
+                      >
+                        {diaNum}
+                      </button>
+                      {itensDia.length > 0 && (
+                        <span className="text-[10px] text-slate-500 font-semibold">
+                          {itensDia.length}
+                        </span>
+                      )}
+                    </div>
+                    {itensDia.slice(0, 3).map((a) => (
+                      <div
+                        key={a.id}
+                        onClick={() => iniciarEdicaoAgendamento(a)}
+                        className={`rounded border px-1.5 py-0.5 text-[10px] truncate cursor-pointer ${
+                          STATUS_AGENDAMENTO_CORES[a.status] || STATUS_AGENDAMENTO_CORES.Agendado
+                        }`}
+                        title={`${a.horaInicio || a.hora} • ${a.clienteNome} • ${a.regiao}`}
+                      >
+                        <strong>{a.horaInicio || a.hora}</strong> {a.clienteNome}
+                      </div>
+                    ))}
+                    {itensDia.length > 3 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDataFiltro(diaIso);
+                          setModoVisualizacao("dia");
+                        }}
+                        className="text-[10px] text-teal-700 font-bold"
+                      >
+                        +{itensDia.length - 3} mais
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {baixaAgendamento && (
@@ -2736,7 +3078,7 @@ function ViewCaixa({ movimentacoes }) {
   const [tipo, setTipo] = useState("Entrada");
   return (
     <div className="space-y-4">
-      <form onSubmit={async (e) => { e.preventDefault(); await addDoc(collection(db, "caixa"), { tipo, descricao, valor: Number(valor) || 0, data: new Date().toISOString().split("T")[0], criadoEm: serverTimestamp() }); setDescricao(""); setValor(""); }} className="bg-white rounded-2xl border p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+      <form onSubmit={async (e) => { e.preventDefault(); await addDoc(collection(db, "caixa"), { tipo, descricao, valor: Number(valor) || 0, data: toIsoLocal(new Date()), criadoEm: serverTimestamp() }); setDescricao(""); setValor(""); }} className="bg-white rounded-2xl border p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
         <select value={tipo} onChange={(e) => setTipo(e.target.value)} className="border rounded-lg px-3 py-2"><option>Entrada</option><option>Saída</option></select>
         <input required placeholder="Descrição" value={descricao} onChange={(e) => setDescricao(e.target.value)} className="border rounded-lg px-3 py-2" />
         <input type="number" step="0.01" required placeholder="Valor" value={valor} onChange={(e) => setValor(e.target.value)} className="border rounded-lg px-3 py-2" />
