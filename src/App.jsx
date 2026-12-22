@@ -79,6 +79,7 @@ const AREAS_FOTODEPILACAO = [
   "Linha alba",
   "Meia perna",
   "Pernas completas",
+  "Faixa de coxa",
   "Peito",
   "Aréola",
   "Abdômen",
@@ -86,6 +87,7 @@ const AREAS_FOTODEPILACAO = [
   "Lombar",
   "Nuca",
   "Glúteos",
+  "Faixa glúteos",
   "Braço",
 ];
 
@@ -132,6 +134,7 @@ const HORARIOS_GRADE = [
 ];
 const STATUS_AGENDAMENTO_CORES = {
   Agendado: "bg-sky-100 border-sky-300 text-sky-950",
+  Aguardando: "bg-orange-100 border-orange-400 text-orange-950",
   Confirmado: "bg-emerald-100 border-emerald-300 text-emerald-950",
   Concluído: "bg-purple-100 border-purple-400 text-purple-950",
   Faltou: "bg-amber-100 border-amber-400 text-amber-950",
@@ -283,6 +286,12 @@ const formatarDataBR = (iso) => {
 const parseIsoLocal = (iso) => {
   const [y, m, d] = (iso || "").split("-").map(Number);
   return new Date(y || 2026, (m || 1) - 1, d || 1);
+};
+const formatarDiaSemanaDataBR = (iso) => {
+  if (!iso) return "-";
+  const dt = parseIsoLocal(iso);
+  const diaSemana = dt.toLocaleDateString("pt-BR", { weekday: "long" });
+  return `${diaSemana} • ${formatarDataBR(iso)}`;
 };
 const toIsoLocal = (dt) => {
   const y = dt.getFullYear();
@@ -2392,7 +2401,7 @@ function ViewAgenda({ clientes, atendentes }) {
   }, [dataFiltro]);
 
   const tituloPeriodo = useMemo(() => {
-    if (modoVisualizacao === "dia") return formatarDataBR(dataFiltro);
+    if (modoVisualizacao === "dia") return formatarDiaSemanaDataBR(dataFiltro);
     if (modoVisualizacao === "semana") {
       return `${formatarDataBR(diasDaSemana[0])} – ${formatarDataBR(diasDaSemana[6])}`;
     }
