@@ -70,6 +70,7 @@ const ASSINATURA_EMPRESA_SVG = "/assinatura-befree.png";
 const EMAIL_ADMIN = "vcmgomes@gmail.com";
 const TECNICAS_PADRAO = ["HELOISA", "SARA", "IVANIA"];
 const DATA_INICIO_CLIENTES_PADRAO = "2026-12-01";
+const WHATSAPP_WINDOW_NAME = "befree-whatsapp";
 
 const AREAS_FOTODEPILACAO = [
   "Buço",
@@ -276,6 +277,13 @@ const formatarWhatsAppLink = (celular, mensagem = "") => {
   const numero = digitos.startsWith("55") ? digitos : `55${digitos}`;
   return `https://wa.me/${numero}${mensagem ? `?text=${encodeURIComponent(mensagem)}` : ""}`;
 };
+
+const abrirWhatsAppMesmaAba = (e, url) => {
+  if (!url) return;
+  if (e) e.preventDefault();
+  window.open(url, WHATSAPP_WINDOW_NAME, "noopener,noreferrer");
+};
+
 const formatarEmailLink = (email, assunto = "", corpo = "") =>
   email ? `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(corpo)}` : null;
 const formatarBRL = (val) => Number(val || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -649,7 +657,16 @@ function ContratoIntegralDocumento({
                 cliente.celular,
                 `Olá ${cliente.nome}! Segue o contrato completo da Befree Mamanguape para leitura na íntegra e assinatura:\n${linkContrato}`
               )}
-              target="_blank"
+              onClick={(e) =>
+                abrirWhatsAppMesmaAba(
+                  e,
+                  formatarWhatsAppLink(
+                    cliente.celular,
+                    `Olá ${cliente.nome}! Segue o contrato completo da Befree Mamanguape para leitura na íntegra e assinatura:\n${linkContrato}`
+                  )
+                )
+              }
+              target={WHATSAPP_WINDOW_NAME}
               rel="noreferrer"
               className="px-3.5 py-2 rounded-xl bg-sky-600 text-white text-xs font-semibold flex items-center gap-1.5"
             >
@@ -663,7 +680,16 @@ function ContratoIntegralDocumento({
                 cliente.celular,
                 `Olá ${cliente.nome}! Contrato assinado:\n\n${textoAssinado}`
               )}
-              target="_blank"
+              onClick={(e) =>
+                abrirWhatsAppMesmaAba(
+                  e,
+                  formatarWhatsAppLink(
+                    cliente.celular,
+                    `Olá ${cliente.nome}! Contrato assinado:\n\n${textoAssinado}`
+                  )
+                )
+              }
+              target={WHATSAPP_WINDOW_NAME}
               rel="noreferrer"
               className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold flex items-center gap-1.5"
             >
@@ -1653,7 +1679,7 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], userEmail = "
       const texto = await file.text();
       const linhas = texto.split(/\r?\n/).filter((l) => l.trim());
       if (linhas.length < 2) {
-        setFeedback("CSV do PagBank vazio ou sem linhas de dados.");
+        setFeedback("CSV do PagSeguro vazio ou sem linhas de dados.");
         e.target.value = "";
         return;
       }
@@ -1720,6 +1746,7 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], userEmail = "
       e.target.value = "";
     }
   };
+
   const calcularSessoesAbertas = (c) => {
     const compradas = Number(c?.contrato?.numSessoes) || 0;
     const realizadas = Array.isArray(c?.sessoesRealizadas) ? c.sessoesRealizadas.length : 0;
@@ -2998,7 +3025,8 @@ function ViewAgenda({ clientes, atendentes }) {
             {zapLink ? (
               <a
                 href={zapLink}
-                target="_blank"
+                onClick={(e) => abrirWhatsAppMesmaAba(e, zapLink)}
+                target={WHATSAPP_WINDOW_NAME}
                 rel="noreferrer"
                 className="p-0.5 bg-emerald-600 text-white rounded hover:bg-emerald-700"
                 title="Abrir WhatsApp da cliente"
@@ -3100,9 +3128,12 @@ function ViewAgenda({ clientes, atendentes }) {
                   {zap && (
                     <a
                       href={zap}
-                      target="_blank"
+                      target={WHATSAPP_WINDOW_NAME}
                       rel="noreferrer"
-                      onClick={() => registrarEnvioMensagem(a, "doisDias")}
+                      onClick={(e) => {
+                        abrirWhatsAppMesmaAba(e, zap);
+                        registrarEnvioMensagem(a, "doisDias");
+                      }}
                       className="px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold shrink-0"
                     >
                       Confirmar
@@ -3144,9 +3175,12 @@ function ViewAgenda({ clientes, atendentes }) {
                   {zap && (
                     <a
                       href={zap}
-                      target="_blank"
+                      target={WHATSAPP_WINDOW_NAME}
                       rel="noreferrer"
-                      onClick={() => registrarEnvioMensagem(a, "umDia")}
+                      onClick={(e) => {
+                        abrirWhatsAppMesmaAba(e, zap);
+                        registrarEnvioMensagem(a, "umDia");
+                      }}
                       className="px-2.5 py-1 rounded bg-amber-600 text-white font-semibold shrink-0"
                     >
                       Cobrar
@@ -3188,9 +3222,12 @@ function ViewAgenda({ clientes, atendentes }) {
                   {zap && (
                     <a
                       href={zap}
-                      target="_blank"
+                      target={WHATSAPP_WINDOW_NAME}
                       rel="noreferrer"
-                      onClick={() => registrarEnvioMensagem(a, "noDia")}
+                      onClick={(e) => {
+                        abrirWhatsAppMesmaAba(e, zap);
+                        registrarEnvioMensagem(a, "noDia");
+                      }}
                       className="px-2.5 py-1 rounded bg-teal-600 text-white font-semibold shrink-0"
                     >
                       Avisar
@@ -4116,9 +4153,13 @@ function ViewRelatorios({ clientes }) {
   const [presetPeriodo, setPresetPeriodo] = useState("mes_atual");
   const [buscaSessoes, setBuscaSessoes] = useState("");
   const [buscaPorCliente, setBuscaPorCliente] = useState("");
+  const [buscaSemAgenda, setBuscaSemAgenda] = useState("");
   const [notas, setNotas] = useState({});
   const [acrescimosMes, setAcrescimosMes] = useState([]);
   const [vendasContratos, setVendasContratos] = useState([]);
+  const [agendamentosRel, setAgendamentosRel] = useState([]);
+  const [sessaoEditModal, setSessaoEditModal] = useState(null);
+  const [salvandoSessaoEdit, setSalvandoSessaoEdit] = useState(false);
 
   useEffect(() => {
     const unsubA = onSnapshot(
@@ -4129,9 +4170,14 @@ function ViewRelatorios({ clientes }) {
       query(collection(db, "vendas_contratos"), orderBy("criadoEm", "desc")),
       (s) => setVendasContratos(s.docs.map((d) => ({ id: d.id, ...d.data() })))
     );
+    const unsubAg = onSnapshot(
+      query(collection(db, "agendamentos"), orderBy("data", "asc")),
+      (s) => setAgendamentosRel(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+    );
     return () => {
       unsubA();
       unsubV();
+      unsubAg();
     };
   }, []);
 
@@ -4157,6 +4203,56 @@ function ViewRelatorios({ clientes }) {
       const iv = obterIntervaloMesAnterior();
       setDataInicio(iv.inicio);
       setDataFim(iv.fim);
+    }
+  };
+
+  const salvarEdicaoSessaoCliente = async (e) => {
+    e.preventDefault();
+    if (!sessaoEditModal) return;
+    setSalvandoSessaoEdit(true);
+    try {
+      const { clienteId, pacoteId, sessaoIndex, form } = sessaoEditModal;
+      const cli = clientes.find((c) => c.id === clienteId);
+      if (!cli) return;
+
+      const lista = obterPacotesCliente(cli);
+      const alvoId = pacoteId || cli.pacoteAtivoId || lista[0]?.id || "pct-principal";
+
+      const sessaoAtualizada = {
+        ...(lista.find((p) => p.id === alvoId)?.sessoesRealizadas?.[sessaoIndex] || {}),
+        data: normalizarDataIso(form.data) || form.data || "",
+        regiao: (form.regiao || "").trim() || "Área",
+        sala: (form.sala || "").trim() || "",
+        pulsos: Number(form.pulsos) || 0,
+        energia: (form.energia || "").trim(),
+        fototipo: (form.fototipo || "").trim() || "III",
+        profissional: (form.profissional || "").trim() || "",
+        sessoesAbatidas: Math.max(1, Number(form.sessoesAbatidas) || 1),
+      };
+
+      const novaLista = lista.map((p) => {
+        if (p.id !== alvoId) return p;
+        const atuais = Array.isArray(p.sessoesRealizadas) ? [...p.sessoesRealizadas] : [];
+        if (sessaoIndex >= 0 && sessaoIndex < atuais.length) {
+          atuais[sessaoIndex] = sessaoAtualizada;
+        } else {
+          atuais.push(sessaoAtualizada);
+        }
+        return { ...p, sessoesRealizadas: atuais };
+      });
+
+      const pctAtivo = novaLista.find((p) => p.id === (cli.pacoteAtivoId || alvoId));
+
+      await updateDoc(doc(db, "clientes", clienteId), {
+        pacotesCliente: novaLista,
+        sessoesRealizadas: pctAtivo?.sessoesRealizadas || cli.sessoesRealizadas || [],
+        atualizadoEm: serverTimestamp(),
+      });
+
+      setSessaoEditModal(null);
+      alert("Sessão corrigida com sucesso!");
+    } finally {
+      setSalvandoSessaoEdit(false);
     }
   };
 
@@ -4331,7 +4427,8 @@ function ViewRelatorios({ clientes }) {
         const dataCompra = normalizarDataIso(ct.dataContrato || pct.criadoEm);
         const sessoesTodas = Array.isArray(pct.sessoesRealizadas) ? pct.sessoesRealizadas : [];
 
-        const sessoesNoPeriodo = sessoesTodas.filter((s) =>
+        const sessoesComIndice = sessoesTodas.map((s, idx) => ({ s, idx }));
+        const sessoesNoPeriodo = sessoesComIndice.filter(({ s }) =>
           dataNoIntervalo(s?.data, dataInicio, dataFim)
         );
         const compraNoPeriodo = dataNoIntervalo(dataCompra, dataInicio, dataFim);
@@ -4359,8 +4456,8 @@ function ViewRelatorios({ clientes }) {
           restantes: Math.max(0, compradas - usadasTotal),
           valorTotal,
           numeroNF: ct.numeroNF || "",
-          sessoes: [...sessoesNoPeriodo].sort((a, b) =>
-            (normalizarDataIso(b?.data) || "").localeCompare(normalizarDataIso(a?.data) || "")
+          sessoes: sessoesNoPeriodo.sort((a, b) =>
+            (normalizarDataIso(b.s?.data) || "").localeCompare(normalizarDataIso(a.s?.data) || "")
           ),
         });
       }
@@ -4378,6 +4475,72 @@ function ViewRelatorios({ clientes }) {
 
     return resultado.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   }, [clientes, buscaPorCliente, dataInicio, dataFim]);
+
+  const clientesSemAgendamento = useMemo(() => {
+    const idsAgendados = new Set();
+    const nomesAgendados = new Set();
+
+    for (const ag of agendamentosRel) {
+      if (ag.status === "Cancelado" || ag.status === "Concluído") continue;
+      const dataAg = normalizarDataIso(ag.data);
+      if (dataAg && dataAg < hoje) continue;
+      if (ag.clienteId) idsAgendados.add(ag.clienteId);
+      if (ag.clienteNome) nomesAgendados.add(normalizarTexto(ag.clienteNome));
+    }
+
+    const termo = normalizarTexto(buscaSemAgenda);
+    const lista = [];
+
+    for (const c of clientes) {
+      const temAg =
+        idsAgendados.has(c.id) || nomesAgendados.has(normalizarTexto(c.nome || ""));
+      if (temAg) continue;
+
+      const pacotesCli = obterPacotesCliente(c);
+      const ativos = pacotesCli.filter((pct) => {
+        const ct = pct.contrato || {};
+        const compradas = Number(ct.numSessoes) || 0;
+        const usadas = (pct.sessoesRealizadas || []).reduce(
+          (acc, s) => acc + (Number(s?.sessoesAbatidas) || 1),
+          0
+        );
+        return compradas > 0 && compradas - usadas > 0 && !isPlanoExpirado(ct.validadeAte);
+      });
+
+      if (!ativos.length) continue;
+
+      const nome = c.nome || "";
+      const cpf = c.cpf || "";
+      const celular = c.celular || "";
+      if (termo && !normalizarTexto(`${nome} ${cpf} ${celular}`).includes(termo)) continue;
+
+      const resumoPacotes = ativos.map((pct) => {
+        const ct = pct.contrato || {};
+        const compradas = Number(ct.numSessoes) || 0;
+        const usadas = (pct.sessoesRealizadas || []).reduce(
+          (acc, s) => acc + (Number(s?.sessoesAbatidas) || 1),
+          0
+        );
+        return {
+          id: pct.id,
+          nome: pct.nome || ct.plano || "Pacote",
+          restantes: Math.max(0, compradas - usadas),
+          compradas,
+          validadeAte: ct.validadeAte || "",
+        };
+      });
+
+      lista.push({
+        id: c.id,
+        nome,
+        cpf,
+        celular,
+        pacotesAtivos: resumoPacotes,
+      });
+    }
+
+    return lista.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  }, [clientes, agendamentosRel, buscaSemAgenda, hoje]);
 
   return (
     <div className="space-y-4">
@@ -4471,6 +4634,14 @@ function ViewRelatorios({ clientes }) {
           }`}
         >
           Clientes ({relatorioPorCliente.length})
+        </button>
+        <button
+          onClick={() => selecionarSubAbaRelatorio("sem_agendamento")}
+          className={`px-4 py-2 rounded-xl text-xs font-bold ${
+            subAba === "sem_agendamento" ? "bg-amber-700 text-white" : "bg-white border"
+          }`}
+        >
+          Clientes s/ Agendamento ({clientesSemAgendamento.length})
         </button>
       </div>
 
@@ -4748,10 +4919,11 @@ function ViewRelatorios({ clientes }) {
                                   <th className="p-2">Fototipo</th>
                                   <th className="p-2">Atendente</th>
                                   <th className="p-2">Abatidas</th>
+                                  <th className="p-2 text-right">Corrigir</th>
                                 </tr>
                               </thead>
                               <tbody>
-                                {pct.sessoes.map((s, idx) => (
+                                {pct.sessoes.map(({ s, idx }) => (
                                   <tr key={s.id || idx} className="border-b last:border-b-0">
                                     <td className="p-2">{formatarDataBR(s.data)}</td>
                                     <td className="p-2 font-semibold">{s.regiao || "-"}</td>
@@ -4762,7 +4934,37 @@ function ViewRelatorios({ clientes }) {
                                     <td className="p-2">{s.energia || "-"}</td>
                                     <td className="p-2">{s.fototipo || "-"}</td>
                                     <td className="p-2">{s.profissional || "-"}</td>
-                                    <td className="p-2">{Number(s.sessoesAbatidas) || 1}</td>
+                                    <td className="p-2 font-bold text-teal-800">
+                                      {Number(s.sessoesAbatidas) || 1}
+                                    </td>
+                                    <td className="p-2 text-right">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setSessaoEditModal({
+                                            clienteId: cli.id,
+                                            clienteNome: cli.nome,
+                                            pacoteId: pct.id,
+                                            pacoteNome: pct.nome,
+                                            sessaoIndex: idx,
+                                            form: {
+                                              data: normalizarDataIso(s.data) || hoje,
+                                              regiao: s.regiao || "",
+                                              sala: s.sala || "",
+                                              pulsos: String(s.pulsos ?? 0),
+                                              energia: s.energia || "",
+                                              fototipo: s.fototipo || "III",
+                                              profissional: s.profissional || "",
+                                              sessoesAbatidas: String(s.sessoesAbatidas ?? 1),
+                                            },
+                                          })
+                                        }
+                                        className="px-2 py-1 rounded bg-indigo-50 text-indigo-800 font-semibold hover:bg-indigo-100 inline-flex items-center gap-1"
+                                        title="Corrigir sessão"
+                                      >
+                                        <Edit3 className="w-3 h-3" /> Editar
+                                      </button>
+                                    </td>
                                   </tr>
                                 ))}
                               </tbody>
@@ -4776,6 +4978,247 @@ function ViewRelatorios({ clientes }) {
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {subAba === "sem_agendamento" && (
+        <div className="space-y-3">
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              value={buscaSemAgenda}
+              onChange={(e) => setBuscaSemAgenda(e.target.value)}
+              placeholder="Filtrar clientes com pacote ativo e sem agendamento..."
+              className="w-full bg-white border rounded-xl pl-9 pr-3 py-2 text-xs"
+            />
+          </div>
+
+          <div className="bg-white rounded-xl border overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead>
+                <tr className="bg-amber-50 border-b text-amber-950">
+                  <th className="p-2.5">Cliente</th>
+                  <th className="p-2.5">CPF / Celular</th>
+                  <th className="p-2.5">Pacotes Ativos</th>
+                  <th className="p-2.5 text-right">WhatsApp</th>
+                </tr>
+              </thead>
+              <tbody>
+                {clientesSemAgendamento.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="p-4 text-center text-slate-500">
+                      Todas as clientes com pacote ativo já possuem agendamento.
+                    </td>
+                  </tr>
+                ) : (
+                  clientesSemAgendamento.map((cli) => {
+                    const zapLink = formatarWhatsAppLink(
+                      cli.celular,
+                      `Olá ${cli.nome}! Notamos que seu pacote na BeFree Mamanguape ainda tem sessões disponíveis. Vamos agendar o seu próximo horário?`
+                    );
+                    return (
+                      <tr key={cli.id} className="border-b">
+                        <td className="p-2.5 font-semibold text-slate-900">{cli.nome}</td>
+                        <td className="p-2.5 text-slate-600">
+                          {cli.cpf || "Sem CPF"} {cli.celular ? `• ${cli.celular}` : ""}
+                        </td>
+                        <td className="p-2.5">
+                          <div className="flex flex-wrap gap-1.5">
+                            {cli.pacotesAtivos.map((pct) => (
+                              <span
+                                key={pct.id}
+                                className="px-2 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-[11px] font-semibold"
+                              >
+                                {pct.nome} • {pct.restantes}/{pct.compradas} rest.
+                                {pct.validadeAte ? ` (val. ${formatarDataBR(pct.validadeAte)})` : ""}
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+                        <td className="p-2.5 text-right">
+                          {zapLink ? (
+                            <a
+                              href={zapLink}
+                              target={WHATSAPP_WINDOW_NAME}
+                              rel="noreferrer"
+                              onClick={(e) => abrirWhatsAppMesmaAba(e, zapLink)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold hover:bg-emerald-700"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" /> Chamar
+                            </a>
+                          ) : (
+                            <span className="text-slate-400">Sem celular</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {sessaoEditModal && (
+        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <form
+            onSubmit={salvarEdicaoSessaoCliente}
+            className="bg-white w-full max-w-lg rounded-2xl p-5 space-y-3 text-xs shadow-lg"
+          >
+            <div className="flex justify-between items-center border-b pb-2.5">
+              <div>
+                <h3 className="font-bold text-sm text-indigo-950">
+                  Corrigir Sessão — {sessaoEditModal.clienteNome}
+                </h3>
+                <p className="text-[11px] text-slate-500">{sessaoEditModal.pacoteNome}</p>
+              </div>
+              <button type="button" onClick={() => setSessaoEditModal(null)}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-600">Data</label>
+                <input
+                  type="date"
+                  required
+                  value={sessaoEditModal.form.data}
+                  onChange={(e) =>
+                    setSessaoEditModal((prev) => ({
+                      ...prev,
+                      form: { ...prev.form, data: e.target.value },
+                    }))
+                  }
+                  className="w-full border rounded-lg px-3 py-2"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-600">Área</label>
+                <input
+                  required
+                  value={sessaoEditModal.form.regiao}
+                  onChange={(e) =>
+                    setSessaoEditModal((prev) => ({
+                      ...prev,
+                      form: { ...prev.form, regiao: e.target.value },
+                    }))
+                  }
+                  className="w-full border rounded-lg px-3 py-2"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-600">Sessões Abatidas</label>
+                <input
+                  type="number"
+                  min="1"
+                  required
+                  value={sessaoEditModal.form.sessoesAbatidas}
+                  onChange={(e) =>
+                    setSessaoEditModal((prev) => ({
+                      ...prev,
+                      form: {
+                        ...prev.form,
+                        sessoesAbatidas: Math.max(1, Number(e.target.value) || 1),
+                      },
+                    }))
+                  }
+                  className="w-full border rounded-lg px-3 py-2 font-bold text-teal-900"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-600">Pulsos</label>
+                <input
+                  type="number"
+                  min="0"
+                  required
+                  value={sessaoEditModal.form.pulsos}
+                  onChange={(e) =>
+                    setSessaoEditModal((prev) => ({
+                      ...prev,
+                      form: { ...prev.form, pulsos: e.target.value },
+                    }))
+                  }
+                  className="w-full border rounded-lg px-3 py-2"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-600">Energia</label>
+                <input
+                  value={sessaoEditModal.form.energia}
+                  onChange={(e) =>
+                    setSessaoEditModal((prev) => ({
+                      ...prev,
+                      form: { ...prev.form, energia: e.target.value },
+                    }))
+                  }
+                  placeholder="Ex.: 14 J/cm²"
+                  className="w-full border rounded-lg px-3 py-2"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-600">Fototipo</label>
+                <select
+                  value={sessaoEditModal.form.fototipo}
+                  onChange={(e) =>
+                    setSessaoEditModal((prev) => ({
+                      ...prev,
+                      form: { ...prev.form, fototipo: e.target.value },
+                    }))
+                  }
+                  className="w-full border rounded-lg px-3 py-2 bg-white"
+                >
+                  {["I", "II", "III", "IV", "V", "VI"].map((ft) => (
+                    <option key={ft}>{ft}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-600">Sala</label>
+                <input
+                  value={sessaoEditModal.form.sala}
+                  onChange={(e) =>
+                    setSessaoEditModal((prev) => ({
+                      ...prev,
+                      form: { ...prev.form, sala: e.target.value },
+                    }))
+                  }
+                  className="w-full border rounded-lg px-3 py-2"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-600">Atendente</label>
+                <input
+                  value={sessaoEditModal.form.profissional}
+                  onChange={(e) =>
+                    setSessaoEditModal((prev) => ({
+                      ...prev,
+                      form: { ...prev.form, profissional: e.target.value },
+                    }))
+                  }
+                  className="w-full border rounded-lg px-3 py-2"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t">
+              <button
+                type="button"
+                onClick={() => setSessaoEditModal(null)}
+                className="px-4 py-2 rounded-xl border font-semibold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={salvandoSessaoEdit}
+                className="px-4 py-2 rounded-xl bg-indigo-700 text-white font-bold"
+              >
+                {salvandoSessaoEdit ? "Salvando..." : "Salvar Correção"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
