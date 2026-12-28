@@ -1906,7 +1906,7 @@ function ViewEscalas({ atendentes = [], userEmail = "" }) {
   }, [mesRef]);
 
   const mapaFeriadosMes = useMemo(() => {
-    const baseAno = obterFeriadosDoAno(ano);
+  const baseAno = obterFeriadosDoAno(ano);
     const combinados = {};
     for (const { iso } of diasLista) {
       if (baseAno[iso]) combinados[iso] = baseAno[iso];
@@ -1976,7 +1976,7 @@ function ViewEscalas({ atendentes = [], userEmail = "" }) {
       <div className="bg-white rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-base font-bold text-teal-800">Escalas</h2>
-          {["dia", "semana", "mes"].map((m) => <button key={m} type="button" onClick={() => setModoVisao(m)} className={`px-2.5 py-1 rounded-md font-bold ${modoVisao === m ? "bg-teal-600 text-white" : "bg-slate-100"}`}>{m.toUpperCase()}</button>)}
+          <span className="px-2.5 py-1 rounded-lg bg-teal-50 text-teal-700 text-xs font-bold">Mês</span>
           <button type="button" onClick={() => setDataRef((p) => deslocarPeriodoIso(p, modoVisao, -1))} className="p-1.5 border rounded-lg"><ChevronLeft className="w-4 h-4" /></button>
           <input type="date" value={dataRef} onChange={(e) => setDataRef(e.target.value || hojeIso)} className="border rounded-lg px-2.5 py-1.5 font-semibold" />
           <button type="button" onClick={() => setDataRef((p) => deslocarPeriodoIso(p, modoVisao, 1))} className="p-1.5 border rounded-lg"><ChevronRight className="w-4 h-4" /></button>
@@ -2252,3 +2252,4 @@ export default function App() {
     </div>
   );
 }
+Corrigir linha 1909 e Mês fixo em escalas
