@@ -1259,7 +1259,7 @@ function ViewAgenda({ clientes, atendentes }) {
   });
 
   const deletandoIdsRef = useRef(new Set());
-
+const ultimoSubmitAgRef = useRef({ chave: "", ts: 0 });
 useEffect(() => {
   const q = query(collection(db, "agendamentos"), orderBy("data", "asc"));
   const unsub = onSnapshot(q, (s) => {
@@ -1345,6 +1345,18 @@ const excluirAgendamentoUnico = async (ag) => {
           (a.horaInicio || a.hora || "") === horaInicio &&
           normalizarTexto(a.clienteNome || "") === normalizarTexto(nomeFinal)
       );
+          const chaveEnvio = `${data}|${sala}|${horaInicio}|${normalizarTexto(nomeFinal)}`;
+    const agora = Date.now();
+    if (
+      !editandoAgId &&
+      ultimoSubmitAgRef.current.chave === chaveEnvio &&
+      agora - ultimoSubmitAgRef.current.ts < 1500
+    ) {
+      return;
+    }
+    if (!editandoAgId) {
+      ultimoSubmitAgRef.current = { chave: chaveEnvio, ts: agora };
+    }
       if (jaExiste && !window.confirm(`Já existe um agendamento de ${nomeFinal} em ${formatarDataBR(data)} às ${horaInicio} (${sala}). Criar mesmo assim?`)) {
         return;
       }
