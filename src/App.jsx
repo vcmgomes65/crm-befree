@@ -1881,7 +1881,9 @@ function ViewEscalas({ atendentes = [], userEmail = "" }) {
   const [novoNomeFeriado, setNovoNomeFeriado] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [feedback, setFeedback] = useState("");
-
+  const [editandoEscala, setEditandoEscala] = useState(false);
+  const [escalaBloqueada, setEscalaBloqueada] = useState(false);
+  const isAdminEscala = String(userEmail || "").toLowerCase() === "vcmgomes@gmail.com";
   const mesRef = useMemo(() => (dataRef || hojeIso).slice(0, 7), [dataRef, hojeIso]);
 
   const nomesFuncionarias = useMemo(() => {
