@@ -316,29 +316,96 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], userEmail = "
     return paraRemover;
   }, [agendamentosAdmin]);
 
-  const limparAgendamentosDuplicados = async () => {
-    if (!duplicadosDetectados.length) {
-      setFeedback(`Nenhum agendamento duplicado encontrado (total analisado: ${agendamentosAdmin.length}).`);
-      return;
+    const limparAgendamentosDuplicados = async () => {
+    const parseMinutos = (h = "") => {
+      const m = String(h || "").trim().match(/^(\d{1,2}):(\d{2})/);
+      return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
+    };
+
+    const ativos = agendamentosAdmin.filter((a) => a.status !== "Cancelado");
+    const porClienteData = new Map();
+
+    for (const a of ativos) {
+      const dataNorm = normalizarDataIso(a.data) || String(a.data || "").trim();
+      const cliKey = a.clienteId
+        ? `id:${a.clienteId}`
+        : `nome:${normalizarTexto(a.clienteNome || "")}`;
+      const chave = `${dataNorm}|${cliKey}`;
+      if (!porClienteData.has(chave)) porClienteData.set(chave, []);
+      porClienteData.get(chave).push({
+        ...a,
+        _min: parseMinutos(a.horaInicio || a.hora || ""),
+      });
     }
-    if (!window.confirm(`Remover ${duplicadosDetectados.length} agendamento(s) duplicado(s) (incluindo dias futuros) e manter 1 por horário?`)) {
-      return;
-    }
-    setLimpandoAgDup(true);
-    try {
-      let removidos = 0;
-      for (const item of duplicadosDetectados) {
-        await deleteDoc(doc(db, "agendamentos", item.id));
-        removidos++;
+
+    const paraRemover = [];
+    const idsMarcados = new Set();
+
+    for (const itens of porClienteData.values()) {
+      if (itens.length <= 1) continue;
+
+      const ordenados = [...itens].sort((a, b) => {
+        const sA = a.status === "Concluído" ? 0 : 1;
+        const sB = b.status === "Concluído" ? 0 : 1;
+        if (sA !== sB) return sA - sB;
+        if (a._min !== b._min) return a._min - b._min;
+        return String(a.id).localeCompare(String(b.id));
+      });
+
+      const keeper = ordenados[0];
+      for (let i = 1; i < ordenados.length; i++) {
+        const atual = ordenados[i];
+        const mesmaHoraExata = keeper._min === atual._min;
+        const diferencaAte60Min =
+          keeper._min >= 0 && atual._min >= 0 && Math.abs(keeper._min - atual._min) <= 60;
+        const mesmaSala = (keeper.sala || "SALA 01") === (atual.sala || "SALA 01");
+
+        if ((mesmaHoraExata || (diferencaAte60Min && mesmaSala)) && !idsMarcados.has(atual.id)) {
+          idsMarcados.add(atual.id);
+          paraRemover.push(atual);
+        }
       }
-      setFeedback(`Concluído: ${removidos} agendamento(s) duplicado(s) removido(s).`);
-    } catch (err) {
-      setFeedback(`Erro ao remover duplicados: ${err.message}`);
+    }
+
+    if (!paraRemover.length) {
+      setFeedback(
+        `Nenhum duplicado encontrado (analisados: ${ativos.length} agendamentos ativos).`
+      );
+      return;
+    }
+
+    const diasAfetados = [...new Set(paraRemover.map((x) => normalizarDataIso(x.data) || x.data))].sort();
+    if (
+      !window.confirm(
+        `Remover ${paraRemover.length} agendamento(s) duplicado(s) em ${diasAfetados.length} dia(s) (${diasAfetados.slice(0, 5).join(", ")}${diasAfetados.length > 5 ? "..." : ""})?`
+      )
+    ) {
+      return;
+    }
+
+    setLimpandoAgDup(true);
+    let removidos = 0;
+    let falhas = 0;
+
+    try {
+      const tamanhoLote = 10;
+      for (let i = 0; i < paraRemover.length; i += tamanhoLote) {
+        const lote = paraRemover.slice(i, i + tamanhoLote);
+        const resultados = await Promise.allSettled(
+          lote.map((item) => deleteDoc(doc(db, "agendamentos", item.id)))
+        );
+        for (const r of resultados) {
+          if (r.status === "fulfilled") removidos++;
+          else falhas++;
+        }
+      }
+      setFeedback(
+        `Limpeza concluída: ${removidos} removido(s)${falhas ? ` • ${falhas} falha(s) de permissão/rede` : ""}.`
+      );
     } finally {
       setLimpandoAgDup(false);
     }
   };
-
   return (
     <div className="space-y-4 text-xs">
       <div className="bg-white rounded-2xl border p-3 flex flex-wrap items-center gap-2">
