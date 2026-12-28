@@ -1649,68 +1649,77 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], userEmail = "
   const importarCSVpagSeguro = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const texto = await file.text();
-    const linhas = texto.split(/\r?\n/).filter((l) => l.trim());
-    if (linhas.length < 2) {
-      setFeedback("CSV do PagSeguro vazio ou sem linhas de dados.");
+    try {
+      const texto = await file.text();
+      const linhas = texto.split(/\r?\n/).filter((l) => l.trim());
+      if (linhas.length < 2) {
+        setFeedback("CSV do PagBank vazio ou sem linhas de dados.");
+        e.target.value = "";
+        return;
+      }
+
+      const sep = linhas[0].includes(";") ? ";" : ",";
+      const splitLinha = (linha) =>
+        linha
+          .split(new RegExp(`${sep}(?=(?:[^"]*"[^"]*")*[^"]*$)`, "g"))
+          .map((v) => v.replace(/^"|"$/g, "").trim());
+
+      const cabecalho = splitLinha(linhas[0]).map((h) => normalizarTexto(h));
+      const idxData = cabecalho.findIndex((c) => c.includes("data da transacao") || c.includes("data"));
+      const idxForma = cabecalho.findIndex((c) => c.includes("forma de pagamento") || c.includes("tipo"));
+      const idxBruto = cabecalho.findIndex((c) => c.includes("valor bruto") || c.includes("bruto"));
+      const idxTaxa = cabecalho.findIndex((c) => c.includes("valor taxa") || c.includes("taxa"));
+      const idxLiquido = cabecalho.findIndex((c) => c.includes("valor liquido") || c.includes("liquido"));
+      const idxStatus = cabecalho.findIndex((c) => c.includes("status"));
+      const idxComprador = cabecalho.findIndex((c) => c.includes("nome comprador") || c.includes("nome cliente"));
+
+      let importados = 0;
+      for (let i = 1; i < linhas.length; i++) {
+        const cols = splitLinha(linhas[i]);
+        if (!cols.length || cols.every((c) => !c)) continue;
+
+        const statusRaw = idxStatus >= 0 ? cols[idxStatus] : "";
+        if (normalizarTexto(statusRaw).includes("cancelad")) continue;
+
+        const dataRaw = (cols[idxData >= 0 ? idxData : 5] || "").split(" ")[0];
+        const dataIso = normalizarDataIso(dataRaw) || hoje;
+        const formaRaw = cols[idxForma >= 0 ? idxForma : 9] || "Venda";
+        const compradorRaw = idxComprador >= 0 ? cols[idxComprador] : "";
+        const bruto = parseNumeroBR(cols[idxBruto >= 0 ? idxBruto : 11]);
+        const taxa = Math.abs(parseNumeroBR(cols[idxTaxa >= 0 ? idxTaxa : 12]));
+        const liquido =
+          idxLiquido >= 0 && cols[idxLiquido] !== ""
+            ? parseNumeroBR(cols[idxLiquido])
+            : bruto - taxa;
+
+        const ehSaida =
+          normalizarTexto(formaRaw).includes("saque") ||
+          normalizarTexto(formaRaw).includes("transfer") ||
+          normalizarTexto(formaRaw).includes("saida") ||
+          liquido < 0;
+
+        await addDoc(collection(db, "pagseguro_lancamentos"), {
+          data: dataIso,
+          tipo: ehSaida ? "Saída" : "Venda",
+          descricao: compradorRaw ? `${formaRaw} - ${compradorRaw}` : formaRaw,
+          valorBruto: bruto,
+          taxa,
+          valorLiquido: liquido,
+          origem: "CSV",
+          anulado: false,
+          criadoPor: userEmail || EMAIL_ADMIN,
+          criadoEm: serverTimestamp(),
+        });
+        importados++;
+      }
+
+      setFeedback(`Relatório PagSeguro importado: ${importados} transação(ões).`);
+    } catch (err) {
+      setFeedback(`Erro ao importar CSV PagSeguro: ${err.message}`);
+    } finally {
       e.target.value = "";
-      return;
     }
-
-    const sep = linhas[0].includes(";") ? ";" : ",";
-    const cabecalho = linhas[0]
-      .split(new RegExp(`${sep}(?=(?:[^"]*"[^"]*")*[^"]*$)`, "g"))
-      .map((h) => normalizarTexto(h.replace(/^"|"$/g, "")));
-
-    const idxData = cabecalho.findIndex((c) => c.includes("data"));
-    const idxTipo = cabecalho.findIndex(
-      (c) => c.includes("tipo") || c.includes("transacao") || c.includes("descricao")
-    );
-    const idxBruto = cabecalho.findIndex((c) => c.includes("bruto") || c.includes("valor"));
-    const idxTaxa = cabecalho.findIndex((c) => c.includes("taxa") || c.includes("tarifa"));
-    const idxLiquido = cabecalho.findIndex((c) => c.includes("liquido") || c.includes("liq"));
-
-    let importados = 0;
-    for (let i = 1; i < linhas.length; i++) {
-      const cols = linhas[i]
-        .split(new RegExp(`${sep}(?=(?:[^"]*"[^"]*")*[^"]*$)`, "g"))
-        .map((v) => v.replace(/^"|"$/g, "").trim());
-
-      const dataRaw = cols[idxData >= 0 ? idxData : 0] || hoje;
-      const dataIso = normalizarDataIso(dataRaw) || hoje;
-      const tipoRaw = cols[idxTipo >= 0 ? idxTipo : 1] || "Venda";
-      const bruto = parseNumeroBR(cols[idxBruto >= 0 ? idxBruto : 2]);
-      const taxa = Math.abs(parseNumeroBR(cols[idxTaxa >= 0 ? idxTaxa : 3]));
-      const liquido =
-        idxLiquido >= 0 && cols[idxLiquido] !== ""
-          ? parseNumeroBR(cols[idxLiquido])
-          : bruto - taxa;
-
-      const ehSaida =
-        normalizarTexto(tipoRaw).includes("saque") ||
-        normalizarTexto(tipoRaw).includes("transfer") ||
-        normalizarTexto(tipoRaw).includes("saida") ||
-        liquido < 0;
-
-      await addDoc(collection(db, "pagseguro_lancamentos"), {
-        data: dataIso,
-        tipo: ehSaida ? "Saída" : "Venda",
-        descricao: tipoRaw,
-        valorBruto: bruto,
-        taxa,
-        valorLiquido: liquido,
-        origem: "CSV",
-        anulado: false,
-        criadoPor: userEmail || EMAIL_ADMIN,
-        criadoEm: serverTimestamp(),
-      });
-      importados++;
-    }
-
-    setFeedback(`Relatório PagSeguro importado: ${importados} transação(ões).`);
-    e.target.value = "";
   };
-
   const calcularSessoesAbertas = (c) => {
     const compradas = Number(c?.contrato?.numSessoes) || 0;
     const realizadas = Array.isArray(c?.sessoesRealizadas) ? c.sessoesRealizadas.length : 0;
