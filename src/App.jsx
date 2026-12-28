@@ -2252,4 +2252,3 @@ export default function App() {
     </div>
   );
 }
-Corrigir linha 1909 e Mês fixo em escalas
