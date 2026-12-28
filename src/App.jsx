@@ -1881,9 +1881,7 @@ function ViewEscalas({ atendentes = [], userEmail = "" }) {
   const [novoNomeFeriado, setNovoNomeFeriado] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [feedback, setFeedback] = useState("");
-  const [editandoEscala, setEditandoEscala] = useState(false);
-  const escalaBloqueada = Boolean(folgas?.[mesRef]?.bloqueada && !editandoEscala);
-  const isAdminEscala = String(userEmail || "").toLowerCase() === "vcmgomes@gmail.com";
+
   const mesRef = useMemo(() => (dataRef || hojeIso).slice(0, 7), [dataRef, hojeIso]);
 
   const nomesFuncionarias = useMemo(() => {
@@ -1976,58 +1974,18 @@ function ViewEscalas({ atendentes = [], userEmail = "" }) {
       <div className="bg-white rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-base font-bold text-teal-800">Escalas</h2>
-         <span className="px-2.5 py-1 rounded-md text-xs font-bold bg-teal-100 text-teal-800">Mês</span>
+          {["dia", "semana", "mes"].map((m) => <button key={m} type="button" onClick={() => setModoVisao(m)} className={`px-2.5 py-1 rounded-md font-bold ${modoVisao === m ? "bg-teal-600 text-white" : "bg-slate-100"}`}>{m.toUpperCase()}</button>)}
           <button type="button" onClick={() => setDataRef((p) => deslocarPeriodoIso(p, modoVisao, -1))} className="p-1.5 border rounded-lg"><ChevronLeft className="w-4 h-4" /></button>
           <input type="date" value={dataRef} onChange={(e) => setDataRef(e.target.value || hojeIso)} className="border rounded-lg px-2.5 py-1.5 font-semibold" />
           <button type="button" onClick={() => setDataRef((p) => deslocarPeriodoIso(p, modoVisao, 1))} className="p-1.5 border rounded-lg"><ChevronRight className="w-4 h-4" /></button>
         </div>
         <div className="flex gap-2">
-                <button
-        type="button"
-        disabled={salvando || escalaBloqueada}
-        onClick={() => setFolgas(escalaBaseMes)}
-        className="px-3.5 py-2 rounded-xl border bg-slate-50 font-bold disabled:opacity-50"
-      >
-        Aplicar Padrão do Mês
-      </button>
-      {!escalaBloqueada ? (
-        <button
-          type="button"
-          disabled={salvando}
-          onClick={async () => {
+          <button type="button" onClick={() => setFolgas(escalaBaseMes)} className="px-3.5 py-2 rounded-xl border bg-slate-50 font-bold">Aplicar Padrão do Mês</button>
+          <button type="button" disabled={salvando} onClick={async () => {
             setSalvando(true);
-            try {
-              await setDoc(doc(db, "escalas_mensais", mesRef), {
-                mes: mesRef,
-                ano,
-                mesNumero: mesIdx + 1,
-                folgas,
-                feriadosExtras,
-                bloqueada: true,
-                atualizadoPor: userEmail || "vcmgomes@gmail.com",
-              });
-              setEditandoEscala(false);
-              setFeedback("Escala gravada e bloqueada.");
-            } finally {
-              setSalvando(false);
-            }
-          }}
-          className="px-4 py-2 rounded-xl bg-teal-600 text-white font-bold flex items-center gap-1.5"
-        >
-          <Save className="w-4 h-4" />
-          {salvando ? "A gravar..." : "Gravar"}
-        </button>
-      ) : (
-        isAdminEscala && (
-          <button
-            type="button"
-            onClick={() => setEditandoEscala(true)}
-            className="px-4 py-2 rounded-xl bg-amber-600 text-white font-bold"
-          >
-            Editar
-          </button>
-        )
-      )}
+            try { await setDoc(doc(db, "escalas_mensais", mesRef), { mes: mesRef, ano, mesNumero: mesIdx + 1, folgas, feriadosExtras, atualizadoPor: userEmail || EMAIL_ADMIN, atualizadoEm: serverTimestamp() }, { merge: true }); setFeedback(`Escala de ${mesRef} salva.`); }
+            finally { setSalvando(false); }
+          }} className="px-4 py-2 rounded-xl bg-teal-600 text-white font-bold flex items-center gap-1.5"><Save className="w-4 h-4" /> {salvando ? "Salvando..." : "Salvar Escala"}</button>
         </div>
       </div>
 
