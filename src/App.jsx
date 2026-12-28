@@ -68,6 +68,7 @@ const db = getFirestore(app);
 const ASSINATURA_EMPRESA_SVG = "/assinatura-befree.png";
 const EMAIL_ADMIN = "vcmgomes@gmail.com";
 const TECNICAS_PADRAO = ["HELOISA", "SARA", "IVANIA"];
+const DATA_INICIO_CLIENTES_PADRAO = "2026-12-01";
 
 const AREAS_FOTODEPILACAO = [
   "Buço",
@@ -3375,6 +3376,15 @@ function ViewRelatorios({ clientes }) {
     };
   }, []);
 
+  const selecionarSubAbaRelatorio = (novaAba) => {
+    setSubAba(novaAba);
+    if (novaAba === "por_cliente") {
+      setPresetPeriodo("clientes_dezembro");
+      setDataInicio(DATA_INICIO_CLIENTES_PADRAO);
+      setDataFim(hoje);
+    }
+  };
+
   const aplicarPreset = (preset) => {
     setPresetPeriodo(preset);
     if (preset === "hoje") {
@@ -3456,9 +3466,6 @@ function ViewRelatorios({ clientes }) {
         if (temFiltroDatas && !termo && !dataNoIntervalo(dataSessao, dataInicio, dataFim)) {
           continue;
         }
-        if (temFiltroDatas && termo && dataSessao && !dataNoIntervalo(dataSessao, dataInicio, dataFim)) {
-          continue;
-        }
         itens.push({
           chave: `${c.id}-${chaveUnica}`,
           data: dataSessao || s.data || "",
@@ -3478,6 +3485,11 @@ function ViewRelatorios({ clientes }) {
     () => relatorioAreasPulsos.reduce((acc, item) => acc + (Number(item.pulsos) || 0), 0),
     [relatorioAreasPulsos]
   );
+
+  const mediaPulsosPeriodo = useMemo(() => {
+    if (!relatorioAreasPulsos.length) return 0;
+    return totalPulsosPeriodo / relatorioAreasPulsos.length;
+  }, [relatorioAreasPulsos, totalPulsosPeriodo]);
 
   const comprasClientesNovos = useMemo(() => {
     const porId = new Set(clientes.map((c) => c.id));
@@ -3662,7 +3674,7 @@ function ViewRelatorios({ clientes }) {
 
       <div className="flex flex-wrap gap-2">
         <button
-          onClick={() => setSubAba("vendas")}
+          onClick={() => selecionarSubAbaRelatorio("vendas")}
           className={`px-4 py-2 rounded-xl text-xs font-bold ${
             subAba === "vendas" ? "bg-teal-600 text-white" : "bg-white border"
           }`}
@@ -3670,7 +3682,7 @@ function ViewRelatorios({ clientes }) {
           Vendas (NF) ({vendasDoPeriodo.length})
         </button>
         <button
-          onClick={() => setSubAba("adicionadas")}
+          onClick={() => selecionarSubAbaRelatorio("adicionadas")}
           className={`px-4 py-2 rounded-xl text-xs font-bold ${
             subAba === "adicionadas" ? "bg-purple-700 text-white" : "bg-white border"
           }`}
@@ -3678,7 +3690,7 @@ function ViewRelatorios({ clientes }) {
           Sessões Adicionadas (s/ Valor) ({sessoesAdicionadasDoPeriodo.length})
         </button>
         <button
-          onClick={() => setSubAba("areas_pulsos")}
+          onClick={() => selecionarSubAbaRelatorio("areas_pulsos")}
           className={`px-4 py-2 rounded-xl text-xs font-bold ${
             subAba === "areas_pulsos" ? "bg-sky-700 text-white" : "bg-white border"
           }`}
@@ -3686,7 +3698,7 @@ function ViewRelatorios({ clientes }) {
           Áreas e Pulsos ({relatorioAreasPulsos.length})
         </button>
         <button
-          onClick={() => setSubAba("clientes_novos")}
+          onClick={() => selecionarSubAbaRelatorio("clientes_novos")}
           className={`px-4 py-2 rounded-xl text-xs font-bold ${
             subAba === "clientes_novos" ? "bg-emerald-700 text-white" : "bg-white border"
           }`}
@@ -3694,7 +3706,7 @@ function ViewRelatorios({ clientes }) {
           Clientes Novos (Compras) ({comprasClientesNovos.length})
         </button>
         <button
-          onClick={() => setSubAba("por_cliente")}
+          onClick={() => selecionarSubAbaRelatorio("por_cliente")}
           className={`px-4 py-2 rounded-xl text-xs font-bold ${
             subAba === "por_cliente" ? "bg-indigo-700 text-white" : "bg-white border"
           }`}
@@ -3798,13 +3810,20 @@ function ViewRelatorios({ clientes }) {
               <input
                 value={buscaSessoes}
                 onChange={(e) => setBuscaSessoes(e.target.value)}
-                placeholder="Filtrar por nome, área ou atendente (e/ou datas)..."
+                placeholder="Filtrar por nome, área ou atendente..."
                 className="w-full bg-white border rounded-xl pl-9 pr-3 py-2 text-xs"
               />
             </div>
-            <div className="bg-sky-50 border border-sky-200 text-sky-950 rounded-xl px-3.5 py-2 text-xs font-bold">
-              Total de sessões: {relatorioAreasPulsos.length} • Total de pulsos:{" "}
-              {totalPulsosPeriodo.toLocaleString("pt-BR")}
+            <div className="bg-sky-50 border border-sky-200 text-sky-950 rounded-xl px-3.5 py-2 text-xs font-bold flex flex-wrap gap-3">
+              <span>Total de sessões: {relatorioAreasPulsos.length}</span>
+              <span>Total de pulsos: {totalPulsosPeriodo.toLocaleString("pt-BR")}</span>
+              <span>
+                Média de pulsos:{" "}
+                {mediaPulsosPeriodo.toLocaleString("pt-BR", {
+                  minimumFractionDigits: 1,
+                  maximumFractionDigits: 1,
+                })}
+              </span>
             </div>
           </div>
 
