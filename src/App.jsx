@@ -355,6 +355,18 @@ const normalizarTecnica = (nome) => {
   return limpo.toUpperCase();
 };
 
+const handleAssinaturaFallback = (e) => {
+  const img = e.currentTarget;
+  const etapa = Number(img.dataset.fallback || "0");
+  if (etapa === 0) {
+    img.dataset.fallback = "1";
+    img.src = "./assinatura-befree.png";
+  } else if (etapa === 1) {
+    img.dataset.fallback = "2";
+    img.src = "/public/assinatura-befree.png";
+  }
+};
+
 async function prolongarValidadeNoFirebase(clienteId, nomeCliente, validadeAtual) {
   const entrada = window.prompt(
     `Prolongar validade de ${nomeCliente || "cliente"} (atual: ${formatarDataBR(validadeAtual)}).\nQuantos dias? (padrão: 30)`,
@@ -578,13 +590,7 @@ function ContratoIntegralDocumento({
           <img
             src={contrato.assinaturaEmpresa || ASSINATURA_EMPRESA_SVG}
             alt="Assinatura Befree"
-            onError={(e) => {
-              const img = e.currentTarget;
-              if (!img.dataset.fallback) {
-                img.dataset.fallback = "1";
-                img.src = "./assinatura-befree.png";
-              }
-            }}
+            onError={handleAssinaturaFallback}
             className="w-full h-28 object-contain bg-white border rounded-lg"
           />
         </div>
@@ -3318,6 +3324,7 @@ function ViewRelatorios({ clientes }) {
   const [presetPeriodo, setPresetPeriodo] = useState("mes_atual");
   const [buscaAtivos, setBuscaAtivos] = useState("");
   const [buscaSessoes, setBuscaSessoes] = useState("");
+  const [buscaPorCliente, setBuscaPorCliente] = useState("");
   const [notas, setNotas] = useState({});
   const [acrescimosMes, setAcrescimosMes] = useState([]);
   const [vendasContratos, setVendasContratos] = useState([]);
@@ -3502,6 +3509,80 @@ function ViewRelatorios({ clientes }) {
     return itens.sort((a, b) => (b.data || "").localeCompare(a.data || ""));
   }, [vendasContratos, clientes, dataInicio, dataFim]);
 
+  const relatorioPorCliente = useMemo(() => {
+    const termo = normalizarTexto(buscaPorCliente);
+    const resultado = [];
+
+    for (const c of clientes) {
+      const nomeCliente = c.nome || "";
+      const cpfCliente = c.cpf || "";
+      const celularCliente = c.celular || "";
+
+      if (
+        termo &&
+        !normalizarTexto(`${nomeCliente} ${cpfCliente} ${celularCliente}`).includes(termo)
+      ) {
+        continue;
+      }
+
+      const pacotesCli = obterPacotesCliente(c);
+      const pacotesFiltrados = [];
+
+      for (const pct of pacotesCli) {
+        const ct = pct.contrato || {};
+        const dataCompra = ct.dataContrato || pct.criadoEm || "";
+        const sessoesTodas = Array.isArray(pct.sessoesRealizadas) ? pct.sessoesRealizadas : [];
+
+        const sessoesNoPeriodo = termo
+          ? sessoesTodas
+          : sessoesTodas.filter((s) => dataNoIntervalo(s?.data, dataInicio, dataFim));
+        const compraNoPeriodo = termo
+          ? true
+          : dataNoIntervalo(dataCompra, dataInicio, dataFim);
+
+        if (!compraNoPeriodo && sessoesNoPeriodo.length === 0) continue;
+
+        const compradas = Number(ct.numSessoes) || 0;
+        const usadasTotal = sessoesTodas.reduce(
+          (acc, s) => acc + (Number(s?.sessoesAbatidas) || 1),
+          0
+        );
+        const valorTotal = Math.max(
+          0,
+          compradas * (Number(ct.valorUnitario) || 0) - (Number(ct.desconto) || 0)
+        );
+
+        pacotesFiltrados.push({
+          id: pct.id,
+          nome: pct.nome || ct.plano || "Pacote",
+          servicos: ct.servicos || "-",
+          dataCompra,
+          validadeAte: ct.validadeAte || "",
+          compradas,
+          usadasTotal,
+          restantes: Math.max(0, compradas - usadasTotal),
+          valorTotal,
+          numeroNF: ct.numeroNF || "",
+          sessoes: [...sessoesNoPeriodo].sort((a, b) =>
+            (b?.data || "").localeCompare(a?.data || "")
+          ),
+        });
+      }
+
+      if (pacotesFiltrados.length > 0) {
+        resultado.push({
+          id: c.id,
+          nome: nomeCliente,
+          cpf: cpfCliente,
+          celular: celularCliente,
+          pacotes: pacotesFiltrados,
+        });
+      }
+    }
+
+    return resultado.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  }, [clientes, buscaPorCliente, dataInicio, dataFim]);
+
   return (
     <div className="space-y-4">
       <div className="bg-white rounded-2xl border p-3.5 flex flex-wrap items-end justify-between gap-3 text-xs">
@@ -3594,6 +3675,14 @@ function ViewRelatorios({ clientes }) {
           }`}
         >
           Clientes Novos (Compras) ({comprasClientesNovos.length})
+        </button>
+        <button
+          onClick={() => setSubAba("por_cliente")}
+          className={`px-4 py-2 rounded-xl text-xs font-bold ${
+            subAba === "por_cliente" ? "bg-indigo-700 text-white" : "bg-white border"
+          }`}
+        >
+          Por Cliente ({relatorioPorCliente.length})
         </button>
       </div>
 
@@ -3835,6 +3924,109 @@ function ViewRelatorios({ clientes }) {
               )}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {subAba === "por_cliente" && (
+        <div className="space-y-3">
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              value={buscaPorCliente}
+              onChange={(e) => setBuscaPorCliente(e.target.value)}
+              placeholder="Consultar por nome da cliente, CPF ou celular (ao digitar, mostra todo o histórico dela)..."
+              className="w-full bg-white border rounded-xl pl-9 pr-3 py-2 text-xs"
+            />
+          </div>
+
+          {relatorioPorCliente.length === 0 ? (
+            <div className="bg-white rounded-xl border p-6 text-center text-xs text-slate-500">
+              Nenhuma cliente encontrada com pacotes ou sessões para os filtros selecionados.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {relatorioPorCliente.map((cli) => (
+                <div key={cli.id} className="bg-white rounded-2xl border overflow-hidden shadow-sm">
+                  <div className="px-4 py-3 bg-indigo-50 border-b border-indigo-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div>
+                      <span className="font-bold text-sm text-indigo-950">{cli.nome}</span>
+                      <span className="ml-2 text-indigo-800/80">
+                        {cli.cpf || "Sem CPF"} {cli.celular ? `• ${cli.celular}` : ""}
+                      </span>
+                    </div>
+                    <span className="font-bold text-indigo-900">
+                      {cli.pacotes.length} pacote(s)
+                    </span>
+                  </div>
+
+                  <div className="p-4 space-y-4">
+                    {cli.pacotes.map((pct) => (
+                      <div key={pct.id} className="border rounded-xl overflow-hidden text-xs">
+                        <div className="px-3.5 py-2.5 bg-slate-50 border-b flex flex-wrap items-center justify-between gap-2">
+                          <div className="space-y-0.5">
+                            <p className="font-bold text-slate-800">{pct.nome}</p>
+                            <p className="text-[11px] text-slate-600">
+                              <strong>Áreas:</strong> {pct.servicos} •{" "}
+                              <strong>Compra:</strong> {formatarDataBR(pct.dataCompra)} •{" "}
+                              <strong>Validade:</strong> {formatarDataBR(pct.validadeAte)}
+                              {pct.numeroNF ? ` • NF ${pct.numeroNF}` : ""}
+                            </p>
+                          </div>
+                          <div className="text-right space-y-0.5">
+                            <p className="font-bold text-teal-800">
+                              {pct.usadasTotal}/{pct.compradas} sessões ({pct.restantes} rest.)
+                            </p>
+                            <p className="text-[11px] text-slate-600 font-semibold">
+                              Valor: {formatarBRL(pct.valorTotal)}
+                            </p>
+                          </div>
+                        </div>
+
+                        {pct.sessoes.length === 0 ? (
+                          <p className="p-3 text-[11px] text-slate-500">
+                            Nenhuma sessão realizada registada neste pacote para o filtro atual.
+                          </p>
+                        ) : (
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-[11px] text-left">
+                              <thead>
+                                <tr className="bg-white border-b text-slate-500">
+                                  <th className="p-2">Data</th>
+                                  <th className="p-2">Área</th>
+                                  <th className="p-2">Sala</th>
+                                  <th className="p-2">Pulsos</th>
+                                  <th className="p-2">Energia</th>
+                                  <th className="p-2">Fototipo</th>
+                                  <th className="p-2">Atendente</th>
+                                  <th className="p-2">Abatidas</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {pct.sessoes.map((s, idx) => (
+                                  <tr key={s.id || idx} className="border-b last:border-b-0">
+                                    <td className="p-2">{formatarDataBR(s.data)}</td>
+                                    <td className="p-2 font-semibold">{s.regiao || "-"}</td>
+                                    <td className="p-2">{s.sala || "-"}</td>
+                                    <td className="p-2 font-bold text-sky-900">
+                                      {Number(s.pulsos || 0).toLocaleString("pt-BR")}
+                                    </td>
+                                    <td className="p-2">{s.energia || "-"}</td>
+                                    <td className="p-2">{s.fototipo || "-"}</td>
+                                    <td className="p-2">{s.profissional || "-"}</td>
+                                    <td className="p-2">{Number(s.sessoesAbatidas) || 1}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>
