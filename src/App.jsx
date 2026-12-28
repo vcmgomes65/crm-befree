@@ -352,25 +352,12 @@ const obterIntervaloMesAtual = () => {
   const fim = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0);
   return { inicio: toIsoLocal(inicio), fim: toIsoLocal(fim) };
 };
-const obterIntervaloMesAnterior = () => {
-  const hoje = new Date();
-  const inicio = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1);
-  const fim = new Date(hoje.getFullYear(), hoje.getMonth(), 0);
-  return { inicio: toIsoLocal(inicio), fim: toIsoLocal(fim) };
-};
 const dataNoIntervalo = (dataIso, inicio, fim) => {
   const d = normalizarDataIso(dataIso);
   if (!d) return false;
   if (inicio && d < inicio) return false;
   if (fim && d > fim) return false;
   return true;
-};
-const timestampParaIso = (ts) => {
-  if (!ts) return "";
-  if (typeof ts === "string") return normalizarDataIso(ts);
-  if (typeof ts?.toDate === "function") return toIsoLocal(ts.toDate());
-  if (ts?.seconds) return toIsoLocal(new Date(ts.seconds * 1000));
-  return "";
 };
 
 const tecnicaPadraoPorSala = (nomeSala) =>
@@ -407,12 +394,9 @@ const obterFeriadosDoAno = (ano) => {
     mapa[`${ano}-${mmdd}`] = nome;
   }
   const pascoa = parseIsoLocal(calcularPascoaIso(ano));
-  const carnaval = new Date(pascoa);
-  carnaval.setDate(pascoa.getDate() - 47);
-  const sextaSanta = new Date(pascoa);
-  sextaSanta.setDate(pascoa.getDate() - 2);
-  const corpusChristi = new Date(pascoa);
-  corpusChristi.setDate(pascoa.getDate() + 60);
+  const carnaval = new Date(pascoa); carnaval.setDate(pascoa.getDate() - 47);
+  const sextaSanta = new Date(pascoa); sextaSanta.setDate(pascoa.getDate() - 2);
+  const corpusChristi = new Date(pascoa); corpusChristi.setDate(pascoa.getDate() + 60);
 
   mapa[toIsoLocal(carnaval)] = "Carnaval";
   mapa[toIsoLocal(sextaSanta)] = "Sexta-feira Santa";
@@ -487,8 +471,7 @@ function SignaturePad({ value, onChange, disabled = false }) {
     e.preventDefault();
     const ctx = canvasRef.current.getContext("2d");
     const pos = getPos(e);
-    ctx.beginPath();
-    ctx.moveTo(pos.x, pos.y);
+    ctx.beginPath(); ctx.moveTo(pos.x, pos.y);
     setDesenhando(true);
   };
   const mover = (e) => {
@@ -496,8 +479,7 @@ function SignaturePad({ value, onChange, disabled = false }) {
     e.preventDefault();
     const ctx = canvasRef.current.getContext("2d");
     const pos = getPos(e);
-    ctx.lineTo(pos.x, pos.y);
-    ctx.stroke();
+    ctx.lineTo(pos.x, pos.y); ctx.stroke();
   };
   const finalizar = () => {
     if (!desenhando) return;
@@ -507,45 +489,25 @@ function SignaturePad({ value, onChange, disabled = false }) {
 
   return (
     <div className="space-y-1.5">
-      <div
-        className={`border-2 border-dashed rounded-xl overflow-hidden touch-none ${
-          disabled ? "border-slate-200 bg-slate-100 opacity-60" : "border-slate-300 bg-white"
-        }`}
-      >
+      <div className={`border-2 border-dashed rounded-xl overflow-hidden touch-none ${disabled ? "border-slate-200 bg-slate-100 opacity-60" : "border-slate-300 bg-white"}`}>
         <canvas
-          ref={canvasRef}
-          width={600}
-          height={160}
+          ref={canvasRef} width={600} height={160}
           className={`w-full h-36 ${disabled ? "cursor-not-allowed" : "cursor-crosshair"}`}
-          onMouseDown={iniciar}
-          onMouseMove={mover}
-          onMouseUp={finalizar}
-          onMouseLeave={finalizar}
-          onTouchStart={iniciar}
-          onTouchMove={mover}
-          onTouchEnd={finalizar}
+          onMouseDown={iniciar} onMouseMove={mover} onMouseUp={finalizar} onMouseLeave={finalizar}
+          onTouchStart={iniciar} onTouchMove={mover} onTouchEnd={finalizar}
         />
       </div>
       <div className="flex justify-between text-xs text-slate-500">
         <span>{disabled ? "Marque o aceite abaixo para liberar a assinatura" : "Assine acima"}</span>
-        {!disabled && (
-          <button type="button" onClick={() => onChange("")} className="text-rose-600 font-medium">
-            Limpar
-          </button>
-        )}
+        {!disabled && <button type="button" onClick={() => onChange("")} className="text-rose-600 font-medium">Limpar</button>}
       </div>
     </div>
   );
 }
 
 function ContratoIntegralDocumento({
-  cliente,
-  contrato,
-  onChangeContrato,
-  onSave,
-  salvando,
-  tituloBotao = "Salvar Contrato e Venda",
-  somenteLeituraEAssinatura = false,
+  cliente, contrato, onChangeContrato, onSave, salvando,
+  tituloBotao = "Salvar Contrato e Venda", somenteLeituraEAssinatura = false,
 }) {
   const [copiadoLink, setCopiadoLink] = useState(false);
 
@@ -564,12 +526,8 @@ function ContratoIntegralDocumento({
   const enderecoCliente = [
     cliente?.endereco,
     cliente?.numero ? `nº ${cliente.numero}` : "",
-    cliente?.bairro,
-    cliente?.cidade,
-    cliente?.cep,
-  ]
-    .filter(Boolean)
-    .join(", ");
+    cliente?.bairro, cliente?.cidade, cliente?.cep,
+  ].filter(Boolean).join(", ");
 
   const textoAssinado = [
     "CONTRATO ASSINADO — BEFREE DEPILAÇÃO A LASER LTDA",
@@ -580,185 +538,77 @@ function ContratoIntegralDocumento({
     `Validade: ${formatarDataBR(contrato.validadeAte)}`,
     `Assinado em: ${contrato.dataHoraAssinatura || new Date().toLocaleString("pt-BR")}`,
     linkContrato ? `Link do contrato: ${linkContrato}` : "",
-  ]
-    .filter(Boolean)
-    .join("\n");
+  ].filter(Boolean).join("\n");
 
   return (
     <div className="bg-white rounded-2xl border border-slate-300 p-5 sm:p-7 text-xs text-slate-800 space-y-5 shadow-sm print:border-0 print:shadow-none">
       <div className="text-center border-b pb-4 space-y-1">
-        <h2 className="font-bold text-base uppercase tracking-wide">
-          Contrato de Prestação de Serviços Estéticos
-        </h2>
-        <p className="font-semibold text-teal-800 text-sm">
-          Depilação por Luz Intensa Pulsada (IPL) — Instrumento Integral (16 Cláusulas)
-        </p>
+        <h2 className="font-bold text-base uppercase tracking-wide">Contrato de Prestação de Serviços Estéticos</h2>
+        <p className="font-semibold text-teal-800 text-sm">Depilação por Luz Intensa Pulsada (IPL) — Instrumento Integral (16 Cláusulas)</p>
       </div>
 
       <div className="space-y-2 leading-relaxed border rounded-xl p-4 bg-white">
         <p className="font-bold uppercase text-[11px] text-slate-900">Qualificação das Partes</p>
+        <p><strong>CONTRATADA:</strong> BEFREE DEPILAÇÃO A LASER LTDA, CNPJ nº 69.239.904/0001-70, Av. Getúlio Vargas, nº 198, Centro, Mamanguape/PB, CEP 58280-000.</p>
         <p>
-          <strong>CONTRATADA:</strong> BEFREE DEPILAÇÃO A LASER LTDA, inscrita no CNPJ nº 69.239.904/0001-70, com sede na Av. Getúlio Vargas, nº 198, Centro, Mamanguape/PB, CEP 58280-000.
-        </p>
-        <p>
-          <strong>CONTRATANTE:</strong> {cliente?.nome || "________________"} — <strong>CPF:</strong> {cliente?.cpf || "________________"} — <strong>Data Nasc.:</strong> {formatarDataBR(cliente?.dataNasc)}
+          <strong>CONTRATANTE:</strong> {cliente?.nome || "________________"} — <strong>CPF:</strong> {cliente?.cpf || "________________"}
           <br />
-          <strong>Endereço:</strong> {enderecoCliente || "________________"} — <strong>Tel./WhatsApp:</strong> {cliente?.celular || "________________"} — <strong>E-mail:</strong> {cliente?.email || "________________"}
+          <strong>Endereço:</strong> {enderecoCliente || "________________"} — <strong>Tel./WhatsApp:</strong> {cliente?.celular || "________________"}
         </p>
       </div>
 
       <div className="bg-slate-50 border rounded-xl p-4 space-y-1">
-        <p className="font-bold uppercase text-[11px] text-slate-900 mb-1">
-          Quadro-Resumo da Contratação
-        </p>
-        <p>
-          <strong>Plano contratado:</strong> {contrato.plano || "-"} | <strong>Data:</strong> {formatarDataBR(contrato.dataContrato)} | <strong>Validade até:</strong> {formatarDataBR(contrato.validadeAte)} | <strong>Nº NF:</strong> {contrato.numeroNF || "-"}
-        </p>
+        <p><strong>Plano:</strong> {contrato.plano || "-"} | <strong>Data:</strong> {formatarDataBR(contrato.dataContrato)} | <strong>Validade:</strong> {formatarDataBR(contrato.validadeAte)} | <strong>NF:</strong> {contrato.numeroNF || "-"}</p>
         <p><strong>Serviços:</strong> {contrato.servicos || "-"}</p>
-        <p>
-          <strong>Nº de sessões:</strong> {numSessoes} | <strong>Valor unitário:</strong> {formatarBRL(valorUnitario)} | <strong>Subtotal:</strong> {formatarBRL(subtotal)} | <strong>Desconto:</strong> {formatarBRL(desconto)}
-        </p>
-        <p>
-          <strong>Total:</strong> {formatarBRL(totalFinal)} | <strong>Forma de pagamento:</strong> {contrato.formaPagamento} ({parcelas}x de {formatarBRL(valorParcela)})
-        </p>
+        <p><strong>Total:</strong> {formatarBRL(totalFinal)} | <strong>Pagamento:</strong> {contrato.formaPagamento} ({parcelas}x de {formatarBRL(valorParcela)})</p>
       </div>
 
       <div className="space-y-3 border rounded-xl p-4 bg-slate-50/60 text-[11.5px] leading-relaxed print:border-0 print:p-0">
         {CLAUSULAS_CONTRATO.map(([titulo, texto]) => (
-          <p key={titulo} className="break-inside-avoid">
-            <strong>{titulo} –</strong> {texto}
-          </p>
+          <p key={titulo} className="break-inside-avoid"><strong>{titulo} –</strong> {texto}</p>
         ))}
       </div>
 
-      <p className="text-[11.5px] text-slate-700">
-        Local: Mamanguape — Data: {formatarDataBR(contrato.dataContrato)}
-      </p>
-
       <label className="flex items-start gap-2.5 p-3 rounded-xl bg-teal-50 border border-teal-200 cursor-pointer print:hidden">
         <input
-          type="checkbox"
-          checked={Boolean(contrato.aceiteTermos)}
+          type="checkbox" checked={Boolean(contrato.aceiteTermos)}
           onChange={(e) => {
             const marcado = e.target.checked;
             onChangeContrato?.("leuContratoIntegra", marcado);
             onChangeContrato?.("aceiteTermos", marcado);
-            onChangeContrato?.(
-              "dataHoraAssinatura",
-              marcado ? contrato.dataHoraAssinatura || new Date().toLocaleString("pt-BR") : ""
-            );
+            onChangeContrato?.("dataHoraAssinatura", marcado ? contrato.dataHoraAssinatura || new Date().toLocaleString("pt-BR") : "");
           }}
           className="mt-0.5 accent-teal-600"
         />
-        <span className="text-[11px] text-teal-950 font-medium">
-          Declaro que recebi informações sobre o procedimento de luz intensa pulsada, seus riscos, limitações, cuidados necessários e expectativas de resultado. Declaro também que tive oportunidade de esclarecer minhas dúvidas e que as informações prestadas na anamnese são verdadeiras.
-        </span>
+        <span className="text-[11px] text-teal-950 font-medium">Declaro que li o contrato na íntegra e que as informações da anamnese são verdadeiras.</span>
       </label>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="border rounded-xl p-3 bg-slate-50 space-y-2">
           <p className="font-semibold text-xs">Assinatura da Empresa (Fixa)</p>
-          <img
-            src={contrato.assinaturaEmpresa || ASSINATURA_EMPRESA_SVG}
-            alt="Assinatura Befree"
-            onError={handleAssinaturaFallback}
-            className="w-full h-28 object-contain bg-white border rounded-lg"
-          />
+          <img src={contrato.assinaturaEmpresa || ASSINATURA_EMPRESA_SVG} alt="Assinatura Befree" onError={handleAssinaturaFallback} className="w-full h-28 object-contain bg-white border rounded-lg" />
         </div>
         <div className="space-y-2">
-          <p className="font-semibold text-xs">
-            Assinatura do Contratante ({cliente?.nome || "Cliente"})
-          </p>
-          <SignaturePad
-            value={contrato.assinaturaContrato}
-            disabled={!podeAssinar}
-            onChange={(sig) => onChangeContrato?.("assinaturaContrato", sig)}
-          />
+          <p className="font-semibold text-xs">Assinatura do Contratante ({cliente?.nome || "Cliente"})</p>
+          <SignaturePad value={contrato.assinaturaContrato} disabled={!podeAssinar} onChange={(sig) => onChangeContrato?.("assinaturaContrato", sig)} />
         </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t print:hidden">
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5"
-          >
-            <Printer className="w-4 h-4" />
-            {contrato.assinaturaContrato ? "PDF Final Assinado" : "PDF Contrato"}
-          </button>
-
+          <button type="button" onClick={() => window.print()} className="px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5"><Printer className="w-4 h-4" /> PDF</button>
           {linkContrato && (
-            <button
-              type="button"
-              onClick={() => {
-                navigator.clipboard.writeText(linkContrato);
-                setCopiadoLink(true);
-                setTimeout(() => setCopiadoLink(false), 2000);
-              }}
-              className="px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5"
-            >
-              <Copy className="w-4 h-4" /> {copiadoLink ? "Link Copiado!" : "Copiar Link Contrato"}
-            </button>
+            <button type="button" onClick={() => { navigator.clipboard.writeText(linkContrato); setCopiadoLink(true); setTimeout(() => setCopiadoLink(false), 2000); }} className="px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5"><Copy className="w-4 h-4" /> {copiadoLink ? "Copiado!" : "Copiar Link"}</button>
           )}
-
           {linkContrato && cliente?.celular && (
-            <button
-              type="button"
-              onClick={() =>
-                abrirWhatsAppMesmaAba(
-                  null,
-                  formatarWhatsAppLink(
-                    cliente.celular,
-                    `Olá ${cliente.nome}! Segue o contrato completo da Befree Mamanguape para leitura na íntegra e assinatura:\n${linkContrato}`
-                  )
-                )
-              }
-              className="px-3.5 py-2 rounded-xl bg-sky-600 text-white text-xs font-semibold flex items-center gap-1.5"
-            >
-              <Send className="w-4 h-4" /> 1. Enviar p/ Assinar (WhatsApp)
-            </button>
+            <button type="button" onClick={() => abrirWhatsAppMesmaAba(null, formatarWhatsAppLink(cliente.celular, `Olá ${cliente.nome}! Segue o contrato:\n${linkContrato}`))} className="px-3.5 py-2 rounded-xl bg-sky-600 text-white text-xs font-semibold flex items-center gap-1.5"><Send className="w-4 h-4" /> WhatsApp</button>
           )}
-
-          {contrato.assinaturaContrato && cliente?.celular && (
-            <button
-              type="button"
-              onClick={() =>
-                abrirWhatsAppMesmaAba(
-                  null,
-                  formatarWhatsAppLink(
-                    cliente.celular,
-                    `Olá ${cliente.nome}! Contrato assinado:\n\n${textoAssinado}`
-                  )
-                )
-              }
-              className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold flex items-center gap-1.5"
-            >
-              <MessageCircle className="w-4 h-4" /> 2. WhatsApp Assinado
-            </button>
-          )}
-
           {contrato.assinaturaContrato && cliente?.email && (
-            <a
-              href={formatarEmailLink(cliente.email, "Contrato Assinado — Befree Mamanguape", textoAssinado)}
-              className="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold flex items-center gap-1.5"
-            >
-              <Mail className="w-4 h-4" /> 2. E-mail Assinado
-            </a>
+            <a href={formatarEmailLink(cliente.email, "Contrato Assinado — Befree Mamanguape", textoAssinado)} className="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold flex items-center gap-1.5"><Mail className="w-4 h-4" /> E-mail</a>
           )}
         </div>
-
         {onSave && (
-          <button
-            type="button"
-            disabled={
-              salvando ||
-              (!somenteLeituraEAssinatura && !cliente?.id) ||
-              (Boolean(contrato.assinaturaContrato) && !podeAssinar)
-            }
-            onClick={onSave}
-            className="px-5 py-2.5 rounded-xl bg-teal-600 text-white text-xs font-bold disabled:opacity-50 flex items-center gap-1.5"
-          >
+          <button type="button" disabled={salvando || (!somenteLeituraEAssinatura && !cliente?.id) || (Boolean(contrato.assinaturaContrato) && !podeAssinar)} onClick={onSave} className="px-5 py-2.5 rounded-xl bg-teal-600 text-white text-xs font-bold disabled:opacity-50 flex items-center gap-1.5">
             <Save className="w-4 h-4" /> {salvando ? "Salvando..." : tituloBotao}
           </button>
         )}
@@ -781,77 +631,35 @@ function PaginaPublicaContrato({ clienteId, onVoltarCRM, user }) {
         const data = { id: snap.id, ...snap.data() };
         setCliente(data);
         const ativo = obterPacoteAtivo(data);
-        setContrato({
-          ...criarContratoVazio(),
-          ...(ativo?.contrato || data.contrato || {}),
-          assinaturaEmpresa: ASSINATURA_EMPRESA_SVG,
-        });
+        setContrato({ ...criarContratoVazio(), ...(ativo?.contrato || data.contrato || {}), assinaturaEmpresa: ASSINATURA_EMPRESA_SVG });
       }
     })();
   }, [clienteId]);
 
-  if (!cliente) {
-    return (
-      <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">
-        Carregando contrato...
-      </div>
-    );
-  }
+  if (!cliente) return <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Carregando contrato...</div>;
 
   return (
     <div className="min-h-screen bg-slate-50 py-8 px-4">
       <div className="max-w-3xl mx-auto space-y-4">
-        {concluido && (
-          <div className="bg-emerald-50 border border-emerald-300 rounded-xl p-3 text-center text-xs font-bold text-emerald-900">
-            Contrato assinado com sucesso!
-          </div>
-        )}
+        {concluido && <div className="bg-emerald-50 border border-emerald-300 rounded-xl p-3 text-center text-xs font-bold text-emerald-900">Contrato assinado com sucesso!</div>}
         <ContratoIntegralDocumento
-          cliente={cliente}
-          contrato={contrato}
+          cliente={cliente} contrato={contrato}
           onChangeContrato={(k, v) => setContrato((p) => ({ ...p, [k]: v }))}
-          salvando={salvando}
-          tituloBotao="Assinar Contrato"
-          somenteLeituraEAssinatura={true}
+          salvando={salvando} tituloBotao="Assinar Contrato" somenteLeituraEAssinatura={true}
           onSave={async () => {
-            if (!contrato.aceiteTermos || !contrato.assinaturaContrato) {
-              return alert("Marque o aceite e assine.");
-            }
+            if (!contrato.aceiteTermos || !contrato.assinaturaContrato) return alert("Marque o aceite e assine.");
             setSalvando(true);
             try {
-              const atualizado = {
-                ...contrato,
-                assinaturaEmpresa: ASSINATURA_EMPRESA_SVG,
-                leuContratoIntegra: true,
-                dataHoraAssinatura: new Date().toLocaleString("pt-BR"),
-              };
+              const atualizado = { ...contrato, assinaturaEmpresa: ASSINATURA_EMPRESA_SVG, leuContratoIntegra: true, dataHoraAssinatura: new Date().toLocaleString("pt-BR") };
               const lista = obterPacotesCliente(cliente);
               const alvoId = cliente.pacoteAtivoId || lista[0]?.id || "pct-principal";
-              const novaLista = lista.length
-                ? lista.map((p) => (p.id === alvoId ? { ...p, contrato: atualizado } : p))
-                : [{ id: alvoId, nome: atualizado.plano || "Pacote", contrato: atualizado, sessoesRealizadas: cliente.sessoesRealizadas || [] }];
-              await updateDoc(doc(db, "clientes", clienteId), {
-                contrato: atualizado,
-                pacotesCliente: novaLista,
-                pacoteAtivoId: alvoId,
-                crmStatus: "Fechado",
-                atualizadoEm: serverTimestamp(),
-              });
-              setContrato(atualizado);
-              setConcluido(true);
-            } finally {
-              setSalvando(false);
-            }
+              const novaLista = lista.length ? lista.map((p) => (p.id === alvoId ? { ...p, contrato: atualizado } : p)) : [{ id: alvoId, nome: atualizado.plano || "Pacote", contrato: atualizado, sessoesRealizadas: cliente.sessoesRealizadas || [] }];
+              await updateDoc(doc(db, "clientes", clienteId), { contrato: atualizado, pacotesCliente: novaLista, pacoteAtivoId: alvoId, crmStatus: "Fechado", atualizadoEm: serverTimestamp() });
+              setContrato(atualizado); setConcluido(true);
+            } finally { setSalvando(false); }
           }}
         />
-        {user && (
-          <button
-            onClick={onVoltarCRM}
-            className="fixed bottom-4 right-4 px-4 py-2 rounded-full bg-slate-900 text-white text-xs font-semibold flex items-center gap-1.5 print:hidden"
-          >
-            <ArrowLeft className="w-4 h-4" /> Voltar
-          </button>
-        )}
+        {user && <button onClick={onVoltarCRM} className="fixed bottom-4 right-4 px-4 py-2 rounded-full bg-slate-900 text-white text-xs font-semibold flex items-center gap-1.5 print:hidden"><ArrowLeft className="w-4 h-4" /> Voltar</button>}
       </div>
     </div>
   );
@@ -864,298 +672,106 @@ function ViewContratoVenda({ clientes, pacotes }) {
   const [salvando, setSalvando] = useState(false);
   const [historicoVendas, setHistoricoVendas] = useState([]);
 
-  useEffect(() => {
-    const unsub = onSnapshot(
-      query(collection(db, "vendas_contratos"), orderBy("criadoEm", "desc")),
-      (s) => setHistoricoVendas(s.docs.map((d) => ({ id: d.id, ...d.data() })))
-    );
-    return unsub;
-  }, []);
+  useEffect(() => onSnapshot(query(collection(db, "vendas_contratos"), orderBy("criadoEm", "desc")), (s) => setHistoricoVendas(s.docs.map((d) => ({ id: d.id, ...d.data() })))), []);
 
   const clientesFiltrados = useMemo(
-    () =>
-      [...clientes]
-        .sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt-BR"))
-        .filter(
-          (c) =>
-            !buscaCli.trim() ||
-            `${c.nome} ${c.cpf} ${c.celular}`.toLowerCase().includes(buscaCli.toLowerCase())
-        ),
+    () => [...clientes].sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt-BR")).filter((c) => !buscaCli.trim() || `${c.nome} ${c.cpf} ${c.celular}`.toLowerCase().includes(buscaCli.toLowerCase())),
     [clientes, buscaCli]
   );
 
   useEffect(() => {
-    if (clientesFiltrados.length === 0) return;
-    if (!clientesFiltrados.some((c) => c.id === clienteId)) {
-      setClienteId(clientesFiltrados[0].id);
-    }
+    if (clientesFiltrados.length && !clientesFiltrados.some((c) => c.id === clienteId)) setClienteId(clientesFiltrados[0].id);
   }, [clientesFiltrados, clienteId]);
 
   const clienteSelecionado = clientes.find((c) => c.id === clienteId) || null;
-  const pacotesDoCliente = useMemo(
-    () => (clienteSelecionado ? obterPacotesCliente(clienteSelecionado) : []),
-    [clienteSelecionado]
-  );
+  const pacotesDoCliente = useMemo(() => (clienteSelecionado ? obterPacotesCliente(clienteSelecionado) : []), [clienteSelecionado]);
   const [pacoteSelecionadoId, setPacoteSelecionadoId] = useState("");
 
   useEffect(() => {
     if (!clienteSelecionado) return;
     const ativo = obterPacoteAtivo(clienteSelecionado);
     setPacoteSelecionadoId(ativo?.id || "novo");
-    setContrato({
-      ...criarContratoVazio(),
-      ...(ativo?.contrato || clienteSelecionado.contrato || {}),
-      assinaturaEmpresa: ASSINATURA_EMPRESA_SVG,
-    });
+    setContrato({ ...criarContratoVazio(), ...(ativo?.contrato || clienteSelecionado.contrato || {}), assinaturaEmpresa: ASSINATURA_EMPRESA_SVG });
   }, [clienteId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const selecionarPacote = (idPacote) => {
-    setPacoteSelecionadoId(idPacote);
-    if (idPacote === "novo") {
-      setContrato({
-        ...criarContratoVazio(),
-        dataContrato: toIsoLocal(new Date()),
-        assinaturaEmpresa: ASSINATURA_EMPRESA_SVG,
-      });
-      return;
-    }
-    const alvo = pacotesDoCliente.find((p) => p.id === idPacote);
-    if (alvo) {
-      setContrato({
-        ...criarContratoVazio(),
-        ...(alvo.contrato || {}),
-        assinaturaEmpresa: ASSINATURA_EMPRESA_SVG,
-      });
-    }
-  };
-
   const atualizarContrato = (k, v) => setContrato((p) => ({ ...p, [k]: v }));
-
-  const iniciarNovaVenda = () => {
-    setPacoteSelecionadoId("novo");
-    setContrato({
-      ...criarContratoVazio(),
-      dataContrato: toIsoLocal(new Date()),
-      assinaturaEmpresa: ASSINATURA_EMPRESA_SVG,
-    });
-  };
 
   return (
     <div className="space-y-5">
       <div className="bg-white rounded-2xl border p-4 sm:p-5 space-y-4 shadow-sm print:hidden">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-bold text-teal-800">Contrato e Venda</h2>
-          <button
-            type="button"
-            onClick={iniciarNovaVenda}
-            className="px-3.5 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold flex items-center gap-1.5 hover:bg-amber-600"
-          >
-            <RotateCcw className="w-4 h-4" /> Nova Venda (Limpar Campos)
+          <button type="button" onClick={() => { setPacoteSelecionadoId("novo"); setContrato({ ...criarContratoVazio(), dataContrato: toIsoLocal(new Date()), assinaturaEmpresa: ASSINATURA_EMPRESA_SVG }); }} className="px-3.5 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold flex items-center gap-1.5">
+            <RotateCcw className="w-4 h-4" /> Nova Venda
           </button>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <div className="space-y-1">
-            <label className="font-semibold text-slate-600">Buscar cliente</label>
-            <input
-              placeholder="Nome, CPF ou celular..."
-              value={buscaCli}
-              onChange={(e) => setBuscaCli(e.target.value)}
-              className="w-full border rounded-lg px-3 py-2"
-            />
-          </div>
-          <div className="space-y-1">
-            <label className="font-semibold text-slate-600">Cliente selecionado</label>
-            <select
-              value={clienteId}
-              onChange={(e) => setClienteId(e.target.value)}
-              className="w-full border rounded-lg px-3 py-2 bg-white"
-            >
-              {clientesFiltrados.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nome} {c.cpf ? `• ${c.cpf}` : ""}
-                </option>
-              ))}
-            </select>
-          </div>
+          <input placeholder="Buscar cliente..." value={buscaCli} onChange={(e) => setBuscaCli(e.target.value)} className="border rounded-lg px-3 py-2" />
+          <select value={clienteId} onChange={(e) => setClienteId(e.target.value)} className="border rounded-lg px-3 py-2 bg-white">
+            {clientesFiltrados.map((c) => <option key={c.id} value={c.id}>{c.nome} {c.cpf ? `• ${c.cpf}` : ""}</option>)}
+          </select>
         </div>
 
         {clienteSelecionado && (
-          <div className="flex flex-wrap items-center gap-2 text-xs bg-slate-50 border rounded-xl p-3">
-            <span className="font-bold text-slate-700">Pacote ativo:</span>
-            <select
-              value={pacoteSelecionadoId}
-              onChange={(e) => selecionarPacote(e.target.value)}
-              className="border rounded-lg px-3 py-1.5 bg-white flex-1 min-w-[220px]"
-            >
-              {pacotesDoCliente.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.nome || p.contrato?.plano || "Pacote"} • {(p.sessoesRealizadas || []).length}/{p.contrato?.numSessoes || 0} • Val.: {formatarDataBR(p.contrato?.validadeAte)} {p.contrato?.numeroNF ? `• NF ${p.contrato.numeroNF}` : ""}
-                </option>
-              ))}
-              <option value="novo">+ Novo Pacote para este cliente</option>
-            </select>
-          </div>
+          <select value={pacoteSelecionadoId} onChange={(e) => {
+            setPacoteSelecionadoId(e.target.value);
+            const alvo = pacotesDoCliente.find((p) => p.id === e.target.value);
+            setContrato({ ...criarContratoVazio(), ...(alvo?.contrato || {}), assinaturaEmpresa: ASSINATURA_EMPRESA_SVG });
+          }} className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-xs">
+            {pacotesDoCliente.map((p) => <option key={p.id} value={p.id}>{p.nome || p.contrato?.plano || "Pacote"}</option>)}
+            <option value="novo">+ Novo Pacote</option>
+          </select>
         )}
 
         {pacotes.length > 0 && (
-          <div className="space-y-1 text-xs">
-            <label className="font-semibold text-slate-600">Preencher com pacote cadastrado</label>
-            <select
-              defaultValue=""
-              onChange={(e) => {
-                const p = pacotes.find((x) => x.id === e.target.value);
-                if (p) {
-                  setContrato((prev) => ({
-                    ...prev,
-                    plano: p.nome || "",
-                    servicos: p.servicos || "",
-                    numSessoes: Number(p.numSessoes) || 1,
-                    valorUnitario: Number(p.valorUnitario) || 0,
-                    desconto: Number(p.descontoPadrao) || 0,
-                  }));
-                }
-              }}
-              className="w-full border border-teal-300 bg-teal-50/60 rounded-lg px-3 py-2 text-xs"
-            >
-              <option value="">— Preencher com pacote —</option>
-              {pacotes.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.nome} ({p.numSessoes} sessões • {formatarBRL(p.valorUnitario)})
-                </option>
-              ))}
-            </select>
-          </div>
+          <select defaultValue="" onChange={(e) => {
+            const p = pacotes.find((x) => x.id === e.target.value);
+            if (p) setContrato((prev) => ({ ...prev, plano: p.nome || "", servicos: p.servicos || "", numSessoes: Number(p.numSessoes) || 1, valorUnitario: Number(p.valorUnitario) || 0 }));
+          }} className="w-full border border-teal-300 bg-teal-50/60 rounded-lg px-3 py-2 text-xs">
+            <option value="">— Preencher com pacote —</option>
+            {pacotes.map((p) => <option key={p.id} value={p.id}>{p.nome} ({p.numSessoes} sessões • {formatarBRL(p.valorUnitario)})</option>)}
+          </select>
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-          <div className="space-y-1">
-            <label className="font-semibold text-slate-600">Plano</label>
-            <input placeholder="Ex.: Anual Pass 3" value={contrato.plano} onChange={(e) => atualizarContrato("plano", e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-          </div>
-          <div className="space-y-1">
-            <label className="font-semibold text-slate-600">Data do Contrato</label>
-            <input type="date" value={contrato.dataContrato} onChange={(e) => atualizarContrato("dataContrato", e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-          </div>
-          <div className="space-y-1">
-            <label className="font-semibold text-slate-600">Validade até</label>
-            <input type="date" value={contrato.validadeAte} onChange={(e) => atualizarContrato("validadeAte", e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-          </div>
-          <div className="sm:col-span-3 space-y-1">
-            <label className="font-semibold text-slate-600">Serviços / Regiões</label>
-            <input placeholder="Ex.: Axila, virilha e perianal" value={contrato.servicos} onChange={(e) => atualizarContrato("servicos", e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-          </div>
-          <div className="space-y-1">
-            <label className="font-semibold text-slate-600">Nº de Sessões</label>
-            <input type="number" min="0" value={contrato.numSessoes} onChange={(e) => atualizarContrato("numSessoes", e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-          </div>
-          <div className="space-y-1">
-            <label className="font-semibold text-slate-600">Valor Unitário (R$)</label>
-            <input type="number" min="0" step="0.01" value={contrato.valorUnitario} onChange={(e) => atualizarContrato("valorUnitario", e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-          </div>
-          <div className="space-y-1">
-            <label className="font-semibold text-slate-600">Desconto (R$)</label>
-            <input type="number" min="0" step="0.01" value={contrato.desconto} onChange={(e) => atualizarContrato("desconto", e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-          </div>
-          <div className="space-y-1">
-            <label className="font-semibold text-slate-600">Forma de Pagamento</label>
-            <select value={contrato.formaPagamento} onChange={(e) => atualizarContrato("formaPagamento", e.target.value)} className="w-full border rounded-lg px-3 py-2 bg-white">
-              {FORMAS_PAGAMENTO.map((fp) => <option key={fp}>{fp}</option>)}
-            </select>
-          </div>
-          <div className="space-y-1">
-            <label className="font-semibold text-slate-600">Parcelas</label>
-            <input type="number" min="1" value={contrato.parcelas} onChange={(e) => atualizarContrato("parcelas", e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-          </div>
-          <div className="space-y-1">
-            <label className="font-semibold text-slate-600">Nº Nota Fiscal</label>
-            <input placeholder="Ex.: 00123" value={contrato.numeroNF || ""} onChange={(e) => atualizarContrato("numeroNF", e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-          </div>
+          <input placeholder="Plano" value={contrato.plano} onChange={(e) => atualizarContrato("plano", e.target.value)} className="border rounded-lg px-3 py-2" />
+          <input type="date" value={contrato.dataContrato} onChange={(e) => atualizarContrato("dataContrato", e.target.value)} className="border rounded-lg px-3 py-2" />
+          <input type="date" value={contrato.validadeAte} onChange={(e) => atualizarContrato("validadeAte", e.target.value)} className="border rounded-lg px-3 py-2" />
+          <input placeholder="Serviços / Regiões" value={contrato.servicos} onChange={(e) => atualizarContrato("servicos", e.target.value)} className="sm:col-span-3 border rounded-lg px-3 py-2" />
+          <input type="number" min="0" value={contrato.numSessoes} onChange={(e) => atualizarContrato("numSessoes", e.target.value)} className="border rounded-lg px-3 py-2" />
+          <input type="number" min="0" step="0.01" value={contrato.valorUnitario} onChange={(e) => atualizarContrato("valorUnitario", e.target.value)} className="border rounded-lg px-3 py-2" />
+          <input type="number" min="0" step="0.01" value={contrato.desconto} onChange={(e) => atualizarContrato("desconto", e.target.value)} className="border rounded-lg px-3 py-2" />
+          <select value={contrato.formaPagamento} onChange={(e) => atualizarContrato("formaPagamento", e.target.value)} className="border rounded-lg px-3 py-2 bg-white">{FORMAS_PAGAMENTO.map((fp) => <option key={fp}>{fp}</option>)}</select>
+          <input type="number" min="1" value={contrato.parcelas} onChange={(e) => atualizarContrato("parcelas", e.target.value)} className="border rounded-lg px-3 py-2" />
+          <input placeholder="Nº Nota Fiscal" value={contrato.numeroNF || ""} onChange={(e) => atualizarContrato("numeroNF", e.target.value)} className="border rounded-lg px-3 py-2" />
         </div>
       </div>
 
       <ContratoIntegralDocumento
-        cliente={clienteSelecionado}
-        contrato={contrato}
-        onChangeContrato={atualizarContrato}
-        salvando={salvando}
-        tituloBotao="Gerar e Salvar Venda / Contrato"
+        cliente={clienteSelecionado} contrato={contrato} onChangeContrato={atualizarContrato} salvando={salvando}
         onSave={async () => {
           if (!clienteSelecionado) return;
-          if (contrato.assinaturaContrato && !contrato.aceiteTermos) {
-            return alert("Confirme a leitura na íntegra.");
-          }
           setSalvando(true);
           try {
-            const idFinal =
-              pacoteSelecionadoId && pacoteSelecionadoId !== "novo"
-                ? pacoteSelecionadoId
-                : `pct-${Date.now()}`;
+            const idFinal = pacoteSelecionadoId && pacoteSelecionadoId !== "novo" ? pacoteSelecionadoId : `pct-${Date.now()}`;
             const payloadContrato = { ...contrato, assinaturaEmpresa: ASSINATURA_EMPRESA_SVG };
             const listaAtual = obterPacotesCliente(clienteSelecionado);
-            const existe = listaAtual.some((p) => p.id === idFinal);
-            const novaLista = existe
-              ? listaAtual.map((p) =>
-                  p.id === idFinal
-                    ? { ...p, nome: payloadContrato.plano || p.nome, contrato: payloadContrato }
-                    : p
-                )
-              : [
-                  {
-                    id: idFinal,
-                    nome: payloadContrato.plano || "Novo Pacote",
-                    contrato: payloadContrato,
-                    sessoesRealizadas: [],
-                    criadoEm: payloadContrato.dataContrato || toIsoLocal(new Date()),
-                  },
-                  ...listaAtual,
-                ];
-            const pacoteAtivoFinal = novaLista.find((p) => p.id === idFinal);
-            const totalVenda = Math.max(
-              0,
-              (Number(contrato.numSessoes) || 0) * (Number(contrato.valorUnitario) || 0) -
-                (Number(contrato.desconto) || 0)
-            );
-            await updateDoc(doc(db, "clientes", clienteSelecionado.id), {
-              pacotesCliente: novaLista,
-              pacoteAtivoId: idFinal,
-              contrato: pacoteAtivoFinal.contrato,
-              sessoesRealizadas: pacoteAtivoFinal.sessoesRealizadas || [],
-              crmStatus: contrato.assinaturaContrato
-                ? "Fechado"
-                : clienteSelecionado.crmStatus || "Orçamento Enviado",
-              atualizadoEm: serverTimestamp(),
-            });
-            await addDoc(collection(db, "vendas_contratos"), {
-              clienteId: clienteSelecionado.id,
-              pacoteId: idFinal,
-              clienteNome: clienteSelecionado.nome,
-              cpf: clienteSelecionado.cpf || "",
-              totalVenda,
-              contrato: payloadContrato,
-              criadoEm: serverTimestamp(),
-            });
-            setPacoteSelecionadoId(idFinal);
-            alert("Venda e contrato salvos no pacote ativo!");
-          } finally {
-            setSalvando(false);
-          }
+            const novaLista = listaAtual.some((p) => p.id === idFinal)
+              ? listaAtual.map((p) => (p.id === idFinal ? { ...p, nome: payloadContrato.plano || p.nome, contrato: payloadContrato } : p))
+              : [{ id: idFinal, nome: payloadContrato.plano || "Novo Pacote", contrato: payloadContrato, sessoesRealizadas: [], criadoEm: payloadContrato.dataContrato || toIsoLocal(new Date()) }, ...listaAtual];
+            const totalVenda = Math.max(0, (Number(contrato.numSessoes) || 0) * (Number(contrato.valorUnitario) || 0) - (Number(contrato.desconto) || 0));
+            await updateDoc(doc(db, "clientes", clienteSelecionado.id), { pacotesCliente: novaLista, pacoteAtivoId: idFinal, contrato: payloadContrato, crmStatus: contrato.assinaturaContrato ? "Fechado" : clienteSelecionado.crmStatus || "Orçamento Enviado", atualizadoEm: serverTimestamp() });
+            await addDoc(collection(db, "vendas_contratos"), { clienteId: clienteSelecionado.id, pacoteId: idFinal, clienteNome: clienteSelecionado.nome, cpf: clienteSelecionado.cpf || "", totalVenda, contrato: payloadContrato, criadoEm: serverTimestamp() });
+            alert("Venda e contrato salvos!");
+          } finally { setSalvando(false); }
         }}
       />
 
       {historicoVendas.length > 0 && (
         <div className="bg-white rounded-2xl border p-4 space-y-2 text-xs print:hidden">
-          <h3 className="font-bold text-slate-800">Vendas / Contratos Registrados</h3>
-          <div className="divide-y">
-            {historicoVendas.slice(0, 10).map((v) => (
-              <div key={v.id} className="py-2 flex flex-wrap justify-between gap-2">
-                <span>
-                  <strong>{v.clienteNome}</strong> • {v.contrato?.plano || "Pacote"} • {formatarDataBR(v.contrato?.dataContrato)}
-                </span>
-                <span className="font-bold text-teal-800">{formatarBRL(v.totalVenda)}</span>
-              </div>
-            ))}
-          </div>
+          <h3 className="font-bold text-slate-800">Vendas Registradas</h3>
+          <div className="divide-y">{historicoVendas.slice(0, 10).map((v) => <div key={v.id} className="py-2 flex justify-between"><span><strong>{v.clienteNome}</strong> • {v.contrato?.plano || "Pacote"}</span><span className="font-bold text-teal-800">{formatarBRL(v.totalVenda)}</span></div>)}</div>
         </div>
       )}
     </div>
@@ -1171,197 +787,46 @@ function ViewAcrescentarPacote({ clientes, userEmail }) {
   const [dataLancamento, setDataLancamento] = useState(hoje);
   const [observacao, setObservacao] = useState("");
   const [salvando, setSalvando] = useState(false);
-  const [acrescimos, setAcrescimos] = useState([]);
-
-  useEffect(() => {
-    const unsub = onSnapshot(
-      query(collection(db, "acrescimos_pacotes"), orderBy("criadoEm", "desc")),
-      (s) => setAcrescimos(s.docs.map((d) => ({ id: d.id, ...d.data() })))
-    );
-    return unsub;
-  }, []);
 
   const clientesFiltrados = useMemo(
-    () =>
-      [...clientes]
-        .sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt-BR"))
-        .filter(
-          (c) =>
-            !buscaCli.trim() ||
-            normalizarTexto(`${c.nome || ""} ${c.cpf || ""} ${c.celular || ""}`).includes(
-              normalizarTexto(buscaCli)
-            )
-        ),
+    () => [...clientes].sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt-BR")).filter((c) => !buscaCli.trim() || normalizarTexto(`${c.nome} ${c.cpf} ${c.celular}`).includes(normalizarTexto(buscaCli))),
     [clientes, buscaCli]
   );
-
-  useEffect(() => {
-    if (!clientesFiltrados.length) return;
-    if (!clientesFiltrados.some((c) => c.id === clienteId)) {
-      setClienteId(clientesFiltrados[0].id);
-    }
-  }, [clientesFiltrados, clienteId]);
-
   const clienteSelecionado = clientes.find((c) => c.id === clienteId) || null;
 
-  const handleAcrescentar = async (e) => {
-    e.preventDefault();
-    if (!clienteSelecionado) return alert("Selecione uma cliente.");
-    const qtd = Math.max(1, Number(sessoesAdicionais) || 0);
-    const areaLimpa = area.trim() || "Área";
-
-    setSalvando(true);
-    try {
-      const listaAtual = obterPacotesCliente(clienteSelecionado);
-      const alvoId = clienteSelecionado.pacoteAtivoId || listaAtual[0]?.id || `pct-${Date.now()}`;
-      const existente = listaAtual.find((p) => p.id === alvoId);
-
-      const contratoBase = existente?.contrato || clienteSelecionado.contrato || criarContratoVazio();
-      const servicosAtual = (contratoBase.servicos || "").trim();
-      const servicosAtualizados = servicosAtual
-        ? normalizarTexto(servicosAtual).includes(normalizarTexto(areaLimpa))
-          ? servicosAtual
-          : `${servicosAtual}, ${areaLimpa}`
-        : areaLimpa;
-
-      const contratoAtualizado = {
-        ...contratoBase,
-        plano: contratoBase.plano || `Pacote ${areaLimpa}`,
-        servicos: servicosAtualizados,
-        numSessoes: (Number(contratoBase.numSessoes) || 0) + qtd,
-        assinaturaEmpresa: contratoBase.assinaturaEmpresa || ASSINATURA_EMPRESA_SVG,
-      };
-
-      const novaLista = existente
-        ? listaAtual.map((p) =>
-            p.id === alvoId
-              ? { ...p, nome: p.nome || contratoAtualizado.plano, contrato: contratoAtualizado }
-              : p
-          )
-        : [
-            {
-              id: alvoId,
-              nome: contratoAtualizado.plano,
-              contrato: contratoAtualizado,
-              sessoesRealizadas: clienteSelecionado.sessoesRealizadas || [],
-              criadoEm: dataLancamento || hoje,
-            },
-            ...listaAtual,
-          ];
-
-      await updateDoc(doc(db, "clientes", clienteSelecionado.id), {
-        pacotesCliente: novaLista,
-        pacoteAtivoId: alvoId,
-        contrato: contratoAtualizado,
-        atualizadoEm: serverTimestamp(),
-      });
-
-      const mesRef = (dataLancamento || hoje).slice(0, 7);
-      await addDoc(collection(db, "acrescimos_pacotes"), {
-        clienteId: clienteSelecionado.id,
-        clienteNome: clienteSelecionado.nome || "",
-        area: areaLimpa,
-        sessoesAdicionadas: qtd,
-        data: dataLancamento || hoje,
-        mes: mesRef,
-        observacao: observacao.trim(),
-        semValor: true,
-        responsavel: userEmail || "Sistema",
-        criadoEm: serverTimestamp(),
-      });
-
-      setArea("");
-      setSessoesAdicionais(1);
-      setObservacao("");
-      alert(`Adicionadas ${qtd} sessão(ões) em ${areaLimpa} para ${clienteSelecionado.nome} (sem valor).`);
-    } finally {
-      setSalvando(false);
-    }
-  };
-
   return (
-    <div className="space-y-5">
-      <form
-        onSubmit={handleAcrescentar}
-        className="bg-white rounded-2xl border p-4 sm:p-5 space-y-4 shadow-sm text-xs"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold text-teal-800 flex items-center gap-1.5">
-              <PackagePlus className="w-5 h-5" /> Acrescentar Pacote / Sessões (Sem Valor)
-            </h2>
-            <p className="text-[11px] text-slate-500">
-              Adiciona sessões por área na ficha da cliente sem gerar cobrança, venda ou movimento no Caixa.
-            </p>
-          </div>
-          <span className="px-3 py-1 rounded-full bg-purple-100 text-purple-900 font-bold text-[11px]">
-            Sem Valor Gerado
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <label className="font-semibold text-slate-600">Buscar cliente</label>
-            <input value={buscaCli} onChange={(e) => setBuscaCli(e.target.value)} placeholder="Nome, CPF ou celular..." className="w-full border rounded-lg px-3 py-2" />
-          </div>
-          <div className="space-y-1">
-            <label className="font-semibold text-slate-600">Cliente *</label>
-            <select value={clienteId} onChange={(e) => setClienteId(e.target.value)} className="w-full border rounded-lg px-3 py-2 bg-white">
-              {clientesFiltrados.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nome} {c.cpf ? `• ${c.cpf}` : ""}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-          <div className="sm:col-span-2 space-y-1">
-            <label className="font-semibold text-slate-600">Área / Região *</label>
-            <input required value={area} onChange={(e) => setArea(e.target.value)} placeholder="Ex.: Axilas, Virilha, Buço" className="w-full border rounded-lg px-3 py-2" />
-          </div>
-          <div className="space-y-1">
-            <label className="font-semibold text-slate-600">Quantas sessões *</label>
-            <input type="number" min="1" required value={sessoesAdicionais} onChange={(e) => setSessoesAdicionais(Math.max(1, Number(e.target.value) || 1))} className="w-full border rounded-lg px-3 py-2 font-bold text-teal-900" />
-          </div>
-          <div className="space-y-1">
-            <label className="font-semibold text-slate-600">Data</label>
-            <input type="date" value={dataLancamento} onChange={(e) => setDataLancamento(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-          </div>
-        </div>
-
-        <div className="space-y-1">
-          <label className="font-semibold text-slate-600">Observação (opcional)</label>
-          <input value={observacao} onChange={(e) => setObservacao(e.target.value)} placeholder="Ex.: Bonificação, cortesia ou reposição" className="w-full border rounded-lg px-3 py-2" />
-        </div>
-
-        <div className="flex justify-end">
-          <button type="submit" disabled={salvando || !clienteSelecionado} className="px-5 py-2.5 rounded-xl bg-teal-600 text-white font-bold disabled:opacity-50 flex items-center gap-1.5">
-            <Save className="w-4 h-4" /> {salvando ? "Adicionando..." : "Acrescentar Sessões"}
-          </button>
-        </div>
-      </form>
-
-      <div className="bg-white rounded-2xl border p-4 space-y-2 text-xs">
-        <h3 className="font-bold text-slate-800">Últimos Acréscimos Sem Valor</h3>
-        {acrescimos.length === 0 ? (
-          <p className="text-slate-500">Nenhum acréscimo registrado ainda.</p>
-        ) : (
-          <div className="divide-y">
-            {acrescimos.slice(0, 15).map((item) => (
-              <div key={item.id} className="py-2 flex flex-wrap justify-between gap-2">
-                <span>
-                  <strong>{item.clienteNome}</strong> • Área: <strong>{item.area}</strong> •{" "}
-                  <span className="text-purple-800 font-bold">+{item.sessoesAdicionadas} sessão(ões)</span>
-                </span>
-                <span className="text-slate-500">{formatarDataBR(item.data)}</span>
-              </div>
-            ))}
-          </div>
-        )}
+    <form onSubmit={async (e) => {
+      e.preventDefault();
+      if (!clienteSelecionado) return;
+      setSalvando(true);
+      try {
+        const qtd = Math.max(1, Number(sessoesAdicionais) || 1);
+        const listaAtual = obterPacotesCliente(clienteSelecionado);
+        const alvoId = clienteSelecionado.pacoteAtivoId || listaAtual[0]?.id || `pct-${Date.now()}`;
+        const base = listaAtual.find((p) => p.id === alvoId)?.contrato || clienteSelecionado.contrato || criarContratoVazio();
+        const atualizado = { ...base, numSessoes: (Number(base.numSessoes) || 0) + qtd };
+        const novaLista = listaAtual.some((p) => p.id === alvoId)
+          ? listaAtual.map((p) => (p.id === alvoId ? { ...p, contrato: atualizado } : p))
+          : [{ id: alvoId, nome: atualizado.plano || "Pacote", contrato: atualizado, sessoesRealizadas: [], criadoEm: dataLancamento }, ...listaAtual];
+        await updateDoc(doc(db, "clientes", clienteSelecionado.id), { pacotesCliente: novaLista, pacoteAtivoId: alvoId, contrato: atualizado, atualizadoEm: serverTimestamp() });
+        await addDoc(collection(db, "acrescimos_pacotes"), { clienteId: clienteSelecionado.id, clienteNome: clienteSelecionado.nome, area: area.trim() || "Área", sessoesAdicionadas: qtd, data: dataLancamento, observacao: observacao.trim(), semValor: true, responsavel: userEmail || "Sistema", criadoEm: serverTimestamp() });
+        setArea(""); setObservacao("");
+        alert(`+${qtd} sessão(ões) adicionadas.`);
+      } finally { setSalvando(false); }
+    }} className="bg-white rounded-2xl border p-5 space-y-3 text-xs">
+      <h2 className="text-base font-bold text-teal-800">Acrescentar Pacote / Sessões (Sem Valor)</h2>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <input value={buscaCli} onChange={(e) => setBuscaCli(e.target.value)} placeholder="Buscar cliente..." className="border rounded-lg px-3 py-2" />
+        <select value={clienteId} onChange={(e) => setClienteId(e.target.value)} className="border rounded-lg px-3 py-2 bg-white">{clientesFiltrados.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select>
       </div>
-    </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <input required value={area} onChange={(e) => setArea(e.target.value)} placeholder="Área *" className="border rounded-lg px-3 py-2" />
+        <input type="number" min="1" required value={sessoesAdicionais} onChange={(e) => setSessoesAdicionais(e.target.value)} className="border rounded-lg px-3 py-2" />
+        <input type="date" value={dataLancamento} onChange={(e) => setDataLancamento(e.target.value)} className="border rounded-lg px-3 py-2" />
+      </div>
+      <input value={observacao} onChange={(e) => setObservacao(e.target.value)} placeholder="Observação..." className="w-full border rounded-lg px-3 py-2" />
+      <button disabled={salvando} className="px-5 py-2.5 rounded-xl bg-teal-600 text-white font-bold">{salvando ? "Salvando..." : "Acrescentar Sessões"}</button>
+    </form>
   );
 }
 
@@ -1369,54 +834,16 @@ function ViewMaquinas({ registrosMaquinas = [] }) {
   const [mesMaq, setMesMaq] = useState(new Date().toISOString().slice(0, 7));
   const [s1, setS1] = useState("");
   const [s2, setS2] = useState("");
-  const [feedback, setFeedback] = useState("");
-  const listaMaquinas = Array.isArray(registrosMaquinas) ? registrosMaquinas : [];
-
   return (
-    <div className="space-y-4">
-      {feedback && (
-        <div className="bg-teal-50 border border-teal-200 text-teal-900 rounded-xl px-4 py-2.5 text-xs font-semibold">
-          {feedback}
-        </div>
-      )}
-      <div className="bg-white rounded-2xl border p-4 space-y-3 text-xs">
-        <h2 className="text-base font-bold text-teal-800 flex items-center gap-1.5">
-          <Cpu className="w-5 h-5" /> Controle de Máquinas (Pulsos Mensais)
-        </h2>
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            await addDoc(collection(db, "maquinas"), {
-              mes: mesMaq,
-              pulsosSala1: Number(s1) || 0,
-              pulsosSala2: Number(s2) || 0,
-              criadoEm: serverTimestamp(),
-            });
-            setS1("");
-            setS2("");
-            setFeedback("Leitura registrada.");
-          }}
-          className="grid grid-cols-1 sm:grid-cols-4 gap-2"
-        >
-          <input type="month" value={mesMaq} onChange={(e) => setMesMaq(e.target.value)} className="border rounded-lg px-3 py-2" />
-          <input type="number" required placeholder="Pulsos Máquina Sala 1" value={s1} onChange={(e) => setS1(e.target.value)} className="border rounded-lg px-3 py-2" />
-          <input type="number" required placeholder="Pulsos Máquina Sala 2" value={s2} onChange={(e) => setS2(e.target.value)} className="border rounded-lg px-3 py-2" />
-          <button type="submit" className="rounded-xl bg-teal-600 text-white font-bold">Registrar Fim do Mês</button>
-        </form>
-        <div className="divide-y">
-          {listaMaquinas.map((r) => (
-            <div key={r.id} className="py-2 flex justify-between">
-              <span>
-                <strong>{r.mes}</strong> • Sala 1: {Number(r.pulsosSala1 || 0).toLocaleString("pt-BR")} | Sala 2:{" "}
-                {Number(r.pulsosSala2 || 0).toLocaleString("pt-BR")}
-              </span>
-              <button type="button" onClick={() => deleteDoc(doc(db, "maquinas", r.id))} className="text-rose-600">
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
-          ))}
-        </div>
-      </div>
+    <div className="bg-white rounded-2xl border p-4 space-y-3 text-xs">
+      <h2 className="text-base font-bold text-teal-800 flex items-center gap-1.5"><Cpu className="w-5 h-5" /> Controle de Máquinas</h2>
+      <form onSubmit={async (e) => { e.preventDefault(); await addDoc(collection(db, "maquinas"), { mes: mesMaq, pulsosSala1: Number(s1) || 0, pulsosSala2: Number(s2) || 0, criadoEm: serverTimestamp() }); setS1(""); setS2(""); }} className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+        <input type="month" value={mesMaq} onChange={(e) => setMesMaq(e.target.value)} className="border rounded-lg px-3 py-2" />
+        <input type="number" required placeholder="Sala 1" value={s1} onChange={(e) => setS1(e.target.value)} className="border rounded-lg px-3 py-2" />
+        <input type="number" required placeholder="Sala 2" value={s2} onChange={(e) => setS2(e.target.value)} className="border rounded-lg px-3 py-2" />
+        <button className="rounded-xl bg-teal-600 text-white font-bold">Registrar</button>
+      </form>
+      <div className="divide-y">{registrosMaquinas.map((r) => <div key={r.id} className="py-2 flex justify-between"><span><strong>{r.mes}</strong> • Sala 1: {r.pulsosSala1} | Sala 2: {r.pulsosSala2}</span><button onClick={() => deleteDoc(doc(db, "maquinas", r.id))} className="text-rose-600"><Trash2 className="w-4 h-4" /></button></div>)}</div>
     </div>
   );
 }
@@ -1428,12 +855,10 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], userEmail = "
   const [nomePac, setNomePac] = useState("");
   const [sessPac, setSessPac] = useState(12);
   const [valPac, setValPac] = useState(0);
-  const [limpando, setLimpando] = useState(false);
-  const [apagandoDup, setApagandoDup] = useState(false);
-  const [auditoriaDup, setAuditoriaDup] = useState(null);
   const [feedback, setFeedback] = useState("");
+  const [agendamentosAdmin, setAgendamentosAdmin] = useState([]);
+  const [limpandoAgDup, setLimpandoAgDup] = useState(false);
   const inputCsvRef = useRef(null);
-  const inputPacRef = useRef(null);
   const inputPagSeguroRef = useRef(null);
 
   const [pagResumo, setPagResumo] = useState({ saldo: "", vendasAReceber: "" });
@@ -1445,206 +870,120 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], userEmail = "
   const [pagBruto, setPagBruto] = useState("");
   const [pagTaxa, setPagTaxa] = useState("0");
   const [pagLiquido, setPagLiquido] = useState("");
-  const [filtroPag, setFiltroPag] = useState("");
-
-  const listaClientes = Array.isArray(clientes) ? clientes : [];
-  const listaPacotes = Array.isArray(pacotes) ? pacotes : [];
-  const listaAtendentes = Array.isArray(atendentes) ? atendentes : [];
 
   useEffect(() => {
-    const unsubResumo = onSnapshot(doc(db, "pagseguro_resumo", "mamanguape"), (snap) => {
+    const u1 = onSnapshot(doc(db, "pagseguro_resumo", "mamanguape"), (snap) => {
       if (snap.exists()) {
         const d = snap.data();
-        setPagResumo({
-          saldo: d.saldo !== undefined && d.saldo !== null ? String(d.saldo) : "",
-          vendasAReceber:
-            d.vendasAReceber !== undefined && d.vendasAReceber !== null
-              ? String(d.vendasAReceber)
-              : "",
-        });
+        setPagResumo({ saldo: d.saldo != null ? String(d.saldo) : "", vendasAReceber: d.vendasAReceber != null ? String(d.vendasAReceber) : "" });
       }
     });
-    const unsubLanc = onSnapshot(
-      query(collection(db, "pagseguro_lancamentos"), orderBy("criadoEm", "desc")),
-      (s) => setLancamentosPag(s.docs.map((d) => ({ id: d.id, ...d.data() })))
-    );
-    return () => {
-      unsubResumo();
-      unsubLanc();
-    };
+    const u2 = onSnapshot(query(collection(db, "pagseguro_lancamentos"), orderBy("criadoEm", "desc")), (s) => setLancamentosPag(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
+    const u3 = onSnapshot(query(collection(db, "agendamentos"), orderBy("data", "asc")), (s) => setAgendamentosAdmin(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
+    return () => { u1(); u2(); u3(); };
   }, []);
+
+  const limparAgendamentosDuplicados = async () => {
+    const grupos = new Map();
+    for (const a of agendamentosAdmin) {
+      if (a.status === "Cancelado") continue;
+      const chave = [
+        normalizarDataIso(a.data),
+        a.sala || "SALA 01",
+        a.horaInicio || a.hora || "",
+        normalizarTexto(a.clienteNome || ""),
+      ].join("|");
+      if (!grupos.has(chave)) grupos.set(chave, []);
+      grupos.get(chave).push(a);
+    }
+
+    const paraRemover = [];
+    for (const itens of grupos.values()) {
+      if (itens.length <= 1) continue;
+      const ordenados = [...itens].sort((a, b) => (a.status === "Concluído" ? 0 : 1) - (b.status === "Concluído" ? 0 : 1));
+      paraRemover.push(...ordenados.slice(1));
+    }
+
+    if (!paraRemover.length) {
+      setFeedback("Nenhum agendamento duplicado encontrado.");
+      return;
+    }
+
+    if (!window.confirm(`Foram encontrados ${paraRemover.length} agendamento(s) duplicado(s) exato(s).\n\nDeseja remover os duplicados e manter apenas 1 por horário?`)) {
+      return;
+    }
+
+    setLimpandoAgDup(true);
+    try {
+      for (const item of paraRemover) {
+        await deleteDoc(doc(db, "agendamentos", item.id));
+      }
+      setFeedback(`Concluído: ${paraRemover.length} agendamento(s) duplicado(s) removido(s).`);
+    } catch (err) {
+      setFeedback(`Erro ao remover duplicados: ${err.message}`);
+    } finally {
+      setLimpandoAgDup(false);
+    }
+  };
 
   const parseNumeroBR = (val) => {
     if (typeof val === "number") return Number.isFinite(val) ? val : 0;
     const limpo = String(val || "").replace(/R\$/gi, "").replace(/\s+/g, "").trim();
     if (!limpo) return 0;
-    if (limpo.includes(",") && limpo.includes(".")) {
-      return Number(limpo.replace(/\./g, "").replace(",", ".")) || 0;
-    }
+    if (limpo.includes(",") && limpo.includes(".")) return Number(limpo.replace(/\./g, "").replace(",", ".")) || 0;
     return Number(limpo.replace(",", ".")) || 0;
   };
 
   const totaisPagSeguro = useMemo(() => {
-    let saldoInicial = 0;
-    let brutoTotal = 0;
-    let taxaTotal = 0;
-    let liquidoTotal = 0;
-    let saidasTotal = 0;
-
+    let saldoInicial = 0, brutoTotal = 0, taxaTotal = 0, liquidoTotal = 0, saidasTotal = 0;
     for (const item of lancamentosPag) {
       if (item.anulado) continue;
       const tipo = item.tipo || "Venda";
       const bruto = Number(item.valorBruto) || 0;
       const taxa = Number(item.taxa) || 0;
-      const liquido =
-        item.valorLiquido !== undefined && item.valorLiquido !== null
-          ? Number(item.valorLiquido) || 0
-          : bruto - taxa;
-
+      const liquido = item.valorLiquido != null ? Number(item.valorLiquido) || 0 : bruto - taxa;
       if (tipo === "Saldo Inicial") saldoInicial += liquido || bruto;
       else if (tipo === "Saída") saidasTotal += Math.abs(liquido || bruto);
-      else {
-        brutoTotal += bruto;
-        taxaTotal += taxa;
-        liquidoTotal += liquido;
-      }
+      else { brutoTotal += bruto; taxaTotal += taxa; liquidoTotal += liquido; }
     }
-
-    return {
-      saldoInicial,
-      brutoTotal,
-      taxaTotal,
-      liquidoTotal,
-      saidasTotal,
-      saldoCalculado: saldoInicial + liquidoTotal - saidasTotal,
-    };
+    return { saldoInicial, brutoTotal, taxaTotal, liquidoTotal, saidasTotal, saldoCalculado: saldoInicial + liquidoTotal - saidasTotal };
   }, [lancamentosPag]);
-
-  const lancamentosPagFiltrados = useMemo(() => {
-    const termo = normalizarTexto(filtroPag);
-    return lancamentosPag.filter((item) => {
-      if (!termo) return true;
-      return normalizarTexto(`${item.data || ""} ${item.tipo || ""} ${item.descricao || ""}`).includes(termo);
-    });
-  }, [lancamentosPag, filtroPag]);
-
-  const salvarResumoPagSeguro = async (e) => {
-    e.preventDefault();
-    setSalvandoResumoPag(true);
-    try {
-      await setDoc(
-        doc(db, "pagseguro_resumo", "mamanguape"),
-        {
-          saldo: parseNumeroBR(pagResumo.saldo),
-          vendasAReceber: parseNumeroBR(pagResumo.vendasAReceber),
-          atualizadoPor: userEmail || EMAIL_ADMIN,
-          atualizadoEm: serverTimestamp(),
-        },
-        { merge: true }
-      );
-      setFeedback("Resumo do PagSeguro (Saldo e Vendas a Receber) salvo.");
-    } finally {
-      setSalvandoResumoPag(false);
-    }
-  };
-
-  const lancarPagSeguro = async (e) => {
-    e.preventDefault();
-    const brutoNum = parseNumeroBR(pagBruto);
-    const taxaNum = pagTipo === "Venda" ? parseNumeroBR(pagTaxa) : 0;
-    const liquidoNum =
-      pagTipo === "Saída"
-        ? -Math.abs(parseNumeroBR(pagLiquido || pagBruto))
-        : pagLiquido !== ""
-        ? parseNumeroBR(pagLiquido)
-        : brutoNum - taxaNum;
-
-    await addDoc(collection(db, "pagseguro_lancamentos"), {
-      data: pagData || hoje,
-      tipo: pagTipo,
-      descricao: pagDescricao.trim() || pagTipo,
-      valorBruto: pagTipo === "Saída" ? -Math.abs(brutoNum) : brutoNum,
-      taxa: taxaNum,
-      valorLiquido: liquidoNum,
-      anulado: false,
-      criadoPor: userEmail || EMAIL_ADMIN,
-      criadoEm: serverTimestamp(),
-    });
-    setPagDescricao("");
-    setPagBruto("");
-    setPagTaxa("0");
-    setPagLiquido("");
-    setFeedback(`Lançamento (${pagTipo}) registrado no PagSeguro.`);
-  };
 
   const importarCSVpagSeguro = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const texto = await file.text();
-      const linhas = texto.split(/\r?\n/).filter((l) => l.trim());
-      if (linhas.length < 2) {
-        setFeedback("CSV do PagSeguro vazio ou sem linhas de dados.");
-        e.target.value = "";
-        return;
-      }
-
-      const sep = linhas[0].includes(";") ? ";" : ",";
-      const splitLinha = (linha) =>
-        linha
-          .split(new RegExp(`${sep}(?=(?:[^"]*"[^"]*")*[^"]*$)`, "g"))
-          .map((v) => v.replace(/^"|"$/g, "").trim());
-
-      const cabecalho = splitLinha(linhas[0]).map((h) => normalizarTexto(h));
-      const idxData = cabecalho.findIndex((c) => c.includes("data da transacao") || c.includes("data"));
-      const idxForma = cabecalho.findIndex((c) => c.includes("forma de pagamento") || c.includes("tipo"));
-      const idxBruto = cabecalho.findIndex((c) => c.includes("valor bruto") || c.includes("bruto"));
-      const idxTaxa = cabecalho.findIndex((c) => c.includes("valor taxa") || c.includes("taxa"));
-      const idxLiquido = cabecalho.findIndex((c) => c.includes("valor liquido") || c.includes("liquido"));
-      const idxStatus = cabecalho.findIndex((c) => c.includes("status"));
-      const idxComprador = cabecalho.findIndex((c) => c.includes("nome comprador") || c.includes("nome cliente"));
+      const linhas = (await file.text()).split(/\r?\n/).filter((l) => l.trim());
+      const sep = linhas[0]?.includes(";") ? ";" : ",";
+      const splitLinha = (l) => l.split(new RegExp(`${sep}(?=(?:[^"]*"[^"]*")*[^"]*$)`, "g")).map((v) => v.replace(/^"|"$/g, "").trim());
+      const cab = splitLinha(linhas[0]).map((h) => normalizarTexto(h));
+      const idxData = cab.findIndex((c) => c.includes("data da transacao") || c.includes("data"));
+      const idxForma = cab.findIndex((c) => c.includes("forma de pagamento") || c.includes("tipo"));
+      const idxBruto = cab.findIndex((c) => c.includes("valor bruto") || c.includes("bruto"));
+      const idxTaxa = cab.findIndex((c) => c.includes("valor taxa") || c.includes("taxa"));
+      const idxLiquido = cab.findIndex((c) => c.includes("valor liquido") || c.includes("liquido"));
+      const idxStatus = cab.findIndex((c) => c.includes("status"));
+      const idxComprador = cab.findIndex((c) => c.includes("nome comprador") || c.includes("nome cliente"));
 
       let importados = 0;
       for (let i = 1; i < linhas.length; i++) {
         const cols = splitLinha(linhas[i]);
         if (!cols.length || cols.every((c) => !c)) continue;
-
-        const statusRaw = idxStatus >= 0 ? cols[idxStatus] : "";
-        if (normalizarTexto(statusRaw).includes("cancelad")) continue;
-
-        const dataRaw = (cols[idxData >= 0 ? idxData : 5] || "").split(" ")[0];
-        const dataIso = normalizarDataIso(dataRaw) || hoje;
+        if (normalizarTexto(idxStatus >= 0 ? cols[idxStatus] : "").includes("cancelad")) continue;
+        const dataIso = normalizarDataIso((cols[idxData >= 0 ? idxData : 5] || "").split(" ")[0]) || hoje;
         const formaRaw = cols[idxForma >= 0 ? idxForma : 9] || "Venda";
         const compradorRaw = idxComprador >= 0 ? cols[idxComprador] : "";
         const bruto = parseNumeroBR(cols[idxBruto >= 0 ? idxBruto : 11]);
         const taxa = Math.abs(parseNumeroBR(cols[idxTaxa >= 0 ? idxTaxa : 12]));
-        const liquido =
-          idxLiquido >= 0 && cols[idxLiquido] !== ""
-            ? parseNumeroBR(cols[idxLiquido])
-            : bruto - taxa;
-
-        const ehSaida =
-          normalizarTexto(formaRaw).includes("saque") ||
-          normalizarTexto(formaRaw).includes("transfer") ||
-          normalizarTexto(formaRaw).includes("saida") ||
-          liquido < 0;
-
+        const liquido = idxLiquido >= 0 && cols[idxLiquido] !== "" ? parseNumeroBR(cols[idxLiquido]) : bruto - taxa;
+        const ehSaida = normalizarTexto(formaRaw).includes("saque") || normalizarTexto(formaRaw).includes("transfer") || liquido < 0;
         await addDoc(collection(db, "pagseguro_lancamentos"), {
-          data: dataIso,
-          tipo: ehSaida ? "Saída" : "Venda",
-          descricao: compradorRaw ? `${formaRaw} - ${compradorRaw}` : formaRaw,
-          valorBruto: bruto,
-          taxa,
-          valorLiquido: liquido,
-          origem: "CSV",
-          anulado: false,
-          criadoPor: userEmail || EMAIL_ADMIN,
-          criadoEm: serverTimestamp(),
+          data: dataIso, tipo: ehSaida ? "Saída" : "Venda", descricao: compradorRaw ? `${formaRaw} - ${compradorRaw}` : formaRaw,
+          valorBruto: bruto, taxa, valorLiquido: liquido, origem: "CSV", anulado: false, criadoPor: userEmail || EMAIL_ADMIN, criadoEm: serverTimestamp(),
         });
         importados++;
       }
-
-      setFeedback(`Relatório PagSeguro importado: ${importados} transação(ões).`);
+      setFeedback(`Importados: ${importados} lançamento(s) do PagSeguro.`);
     } catch (err) {
       setFeedback(`Erro ao importar CSV PagSeguro: ${err.message}`);
     } finally {
@@ -1652,455 +991,123 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], userEmail = "
     }
   };
 
-  const calcularSessoesAbertas = (c) => {
-    const compradas = Number(c?.contrato?.numSessoes) || 0;
-    const realizadas = Array.isArray(c?.sessoesRealizadas) ? c.sessoesRealizadas.length : 0;
-    return Math.max(0, compradas - realizadas);
-  };
-
-  const auditarDuplicados = () => {
-    const porCpf = new Map();
-    for (const c of listaClientes) {
-      const cpf = soDigitos(c?.cpf);
-      if (!cpf) continue;
-      if (!porCpf.has(cpf)) porCpf.set(cpf, []);
-      porCpf.get(cpf).push({
-        id: c.id,
-        nome: c.nome || "Sem nome",
-        cpf,
-        abertas: calcularSessoesAbertas(c),
-        compradas: Number(c?.contrato?.numSessoes) || 0,
-        realizadas: Array.isArray(c?.sessoesRealizadas) ? c.sessoesRealizadas.length : 0,
-      });
-    }
-
-    const gruposRepetidos = [];
-    const candidatosApagar = [];
-    const semAbertasRevisar = [];
-
-    for (const [cpf, itens] of porCpf.entries()) {
-      if (itens.length <= 1) continue;
-      const comAbertas = itens.filter((i) => i.abertas > 0);
-      if (comAbertas.length > 0) {
-        const remover = itens.filter((i) => i.abertas === 0);
-        candidatosApagar.push(...remover);
-        gruposRepetidos.push({ cpf, itens, status: "ok", removerCount: remover.length });
-      } else {
-        semAbertasRevisar.push({ cpf, itens });
-        gruposRepetidos.push({ cpf, itens, status: "revisar", removerCount: 0 });
-      }
-    }
-
-    setAuditoriaDup({ gruposRepetidos, candidatosApagar, semAbertasRevisar });
-    setFeedback(
-      `Auditoria: ${gruposRepetidos.length} CPF(s) repetido(s) • ${candidatosApagar.length} duplicata(s) sem sessões em aberto • ${semAbertasRevisar.length} p/ revisão manual.`
-    );
-  };
-
-  const apagarDuplicadosSemSessoes = async () => {
-    const relatorio = auditoriaDup;
-    if (!relatorio || !relatorio.candidatosApagar.length) {
-      setFeedback("Execute 'Auditar Duplicados' primeiro ou não há duplicatas elegíveis.");
-      return;
-    }
-    if (!window.confirm(`Apagar ${relatorio.candidatosApagar.length} ficha(s) duplicada(s) sem sessões em aberto?`)) return;
-    setApagandoDup(true);
-    setFeedback("");
-    try {
-      let removidos = 0;
-      for (const item of relatorio.candidatosApagar) {
-        await deleteDoc(doc(db, "clientes", item.id));
-        removidos++;
-      }
-      setAuditoriaDup(null);
-      setFeedback(`Concluído: ${removidos} duplicata(s) removida(s).`);
-    } catch (err) {
-      setFeedback(`Erro ao apagar duplicados: ${err.message}`);
-    } finally {
-      setApagandoDup(false);
-    }
-  };
-
-  const mesclarDuplicadosPorCpf = async () => {
-    if (!auditoriaDup || !auditoriaDup.gruposRepetidos.length) {
-      setFeedback("Execute 'Auditar Duplicados' primeiro.");
-      return;
-    }
-    if (!window.confirm(`Agrupar os pacotes de ${auditoriaDup.gruposRepetidos.length} CPF(s) repetido(s) num único nome cada?`)) return;
-    setApagandoDup(true);
-    setFeedback("");
-    try {
-      let gruposMesclados = 0;
-      for (const g of auditoriaDup.gruposRepetidos) {
-        const docs = g.itens.map((it) => listaClientes.find((c) => c.id === it.id)).filter(Boolean);
-        if (docs.length <= 1) continue;
-        const ordenado = [...docs].sort((a, b) => calcularSessoesAbertas(b) - calcularSessoesAbertas(a));
-        const principal = ordenado[0];
-        const outros = ordenado.slice(1);
-        const pacotesUnificados = [
-          ...obterPacotesCliente(principal),
-          ...outros.flatMap((o) => obterPacotesCliente(o).map((p, idx) => ({ ...p, id: `pct-${o.id}-${idx}` }))),
-        ];
-        await updateDoc(doc(db, "clientes", principal.id), {
-          pacotesCliente: pacotesUnificados,
-          pacoteAtivoId: pacotesUnificados[0]?.id || "",
-          contrato: pacotesUnificados[0]?.contrato || principal.contrato || criarContratoVazio(),
-          sessoesRealizadas: pacotesUnificados[0]?.sessoesRealizadas || principal.sessoesRealizadas || [],
-          atualizadoEm: serverTimestamp(),
-        });
-        for (const o of outros) await deleteDoc(doc(db, "clientes", o.id));
-        gruposMesclados++;
-      }
-      setAuditoriaDup(null);
-      setFeedback(`Concluído: ${gruposMesclados} CPF(s) consolidado(s) com todos os pacotes preservados.`);
-    } catch (err) {
-      setFeedback(`Erro ao mesclar: ${err.message}`);
-    } finally {
-      setApagandoDup(false);
-    }
-  };
-
-  const limparZeroDoze = async () => {
-    const alvos = listaClientes.filter((c) => {
-      const ct = c?.contrato || {};
-      return (
-        !(ct.plano || "").trim() &&
-        !ct.assinaturaContrato &&
-        !(Number(ct.valorUnitario) > 0) &&
-        Number(ct.numSessoes) === 12 &&
-        !(Array.isArray(c?.sessoesRealizadas) && c.sessoesRealizadas.length > 0)
-      );
-    });
-    if (!alvos.length) return setFeedback("Nenhum pacote 0/12 encontrado.");
-    if (!window.confirm(`Zerar ${alvos.length} ficha(s) sem plano?`)) return;
-    setLimpando(true);
-    setFeedback("");
-    try {
-      for (const c of alvos) {
-        await updateDoc(doc(db, "clientes", c.id), { "contrato.numSessoes": 0, atualizadoEm: serverTimestamp() });
-      }
-      setFeedback(`Concluído: ${alvos.length} ficha(s) zeradas.`);
-    } finally {
-      setLimpando(false);
-    }
-  };
-
-  const importarCSV = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const linhas = (await file.text()).split(/\r?\n/).filter((l) => l.trim());
-    const sep = linhas[0]?.includes(";") ? ";" : ",";
-    const cpfs = new Set(listaClientes.map((c) => soDigitos(c?.cpf)).filter(Boolean));
-    let add = 0;
-    for (let i = 1; i < linhas.length; i++) {
-      const cols = linhas[i].split(new RegExp(`${sep}(?=(?:[^"]*"[^"]*")*[^"]*$)`, "g")).map((v) => v.replace(/^"|"$/g, "").trim());
-      const [nome, cpf, email, celular, cidade] = cols;
-      const cpfDig = soDigitos(cpf);
-      if (!nome || (cpfDig && cpfs.has(cpfDig))) continue;
-      await addDoc(collection(db, "clientes"), {
-        ...criarFormularioVazio(),
-        nome, cpf: cpf || "", email: email || "", celular: celular || "", cidade: cidade || "Mamanguape",
-        criadoEm: serverTimestamp(),
-      });
-      if (cpfDig) cpfs.add(cpfDig);
-      add++;
-    }
-    setFeedback(`Importados: ${add} cliente(s).`);
-    e.target.value = "";
-  };
-
-  const importarPacotes = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const linhas = (await file.text()).split(/\r?\n/).filter((l) => l.trim());
-    const sep = linhas[0]?.includes(";") ? ";" : ",";
-    const porCpf = Object.fromEntries(listaClientes.filter((c) => soDigitos(c?.cpf)).map((c) => [soDigitos(c.cpf), c]));
-    let upd = 0;
-    for (let i = 1; i < linhas.length; i++) {
-      const cols = linhas[i].split(new RegExp(`${sep}(?=(?:[^"]*"[^"]*")*[^"]*$)`, "g")).map((v) => v.replace(/^"|"$/g, "").trim());
-      const [nome, cpf, produto, realStr, totalStr, , , validadeIso] = cols;
-      const alvo = porCpf[soDigitos(cpf)];
-      if (!nome || !alvo) continue;
-      const sessoes = Array.from({ length: Math.max(0, Number(realStr) || 0) }, (_, idx) => ({
-        id: `imp-${i}-${idx}`, data: "", profissional: "Saldo Inicial", regiao: produto || "Pacote", pulsos: 0,
-      }));
-      const contratoImportado = {
-        ...criarContratoVazio(),
-        plano: produto || "Pacote", servicos: produto || "",
-        numSessoes: Math.max(0, Number(totalStr) || 0), validadeAte: validadeIso || "", clienteNovo: false,
-      };
-      const pacotesAtualizados = [
-        { id: `pct-imp-${i}`, nome: contratoImportado.plano, contrato: contratoImportado, sessoesRealizadas: sessoes, criadoEm: toIsoLocal(new Date()) },
-        ...obterPacotesCliente(alvo),
-      ];
-      await updateDoc(doc(db, "clientes", alvo.id), {
-        contrato: contratoImportado, sessoesRealizadas: sessoes, pacotesCliente: pacotesAtualizados,
-        pacoteAtivoId: pacotesAtualizados[0].id, atualizadoEm: serverTimestamp(),
-      });
-      upd++;
-    }
-    setFeedback(`Pacotes atualizados: ${upd}.`);
-    e.target.value = "";
-  };
-
   return (
-    <div className="space-y-5">
-      <div className="bg-white rounded-2xl border p-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1.5">
-          {[
-            ["atendentes", "Atendentes"],
-            ["importar_csv", "Importar CSV"],
-            ["importar_pacotes", "Importar Pacotes"],
-            ["pacotes", "Pacotes"],
-            ["pagseguro", "PagSeguro"],
-          ].map(([id, label]) => (
-            <button key={id} type="button" onClick={() => { setFeedback(""); setSub(id); }} className={`px-3.5 py-2 rounded-xl text-xs font-bold ${sub === id ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-700"}`}>
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={auditarDuplicados} className="px-3 py-2 rounded-xl border border-sky-300 bg-sky-50 text-sky-900 text-xs font-semibold">Auditar Duplicados</button>
-          {auditoriaDup && auditoriaDup.gruposRepetidos.length > 0 && (
-            <button type="button" onClick={mesclarDuplicadosPorCpf} disabled={apagandoDup} className="px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">
-              {apagandoDup ? "Mesclando..." : `Agrupar Pacotes (${auditoriaDup.gruposRepetidos.length} CPFs)`}
-            </button>
-          )}
-          {auditoriaDup && auditoriaDup.candidatosApagar.length > 0 && (
-            <button type="button" onClick={apagarDuplicadosSemSessoes} disabled={apagandoDup} className="px-3 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold flex items-center gap-1.5">
-              <Trash2 className="w-4 h-4" /> {apagandoDup ? "Apagando..." : `Apagar Duplicados s/ Sessões (${auditoriaDup.candidatosApagar.length})`}
-            </button>
-          )}
-          <button type="button" onClick={limparZeroDoze} disabled={limpando} className="px-3 py-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-xs font-semibold flex items-center gap-1.5">
-            <Trash2 className="w-4 h-4" /> {limpando ? "Limpando..." : "Limpar 0/12"}
-          </button>
-        </div>
+    <div className="space-y-4 text-xs">
+      <div className="bg-white rounded-2xl border p-3 flex flex-wrap items-center gap-1.5">
+        {[["atendentes", "Atendentes"], ["importar_csv", "Importar CSV"], ["pacotes", "Pacotes"], ["pagseguro", "PagSeguro"]].map(([id, label]) => (
+          <button key={id} type="button" onClick={() => { setFeedback(""); setSub(id); }} className={`px-3.5 py-2 rounded-xl font-bold ${sub === id ? "bg-teal-600 text-white" : "bg-slate-100"}`}>{label}</button>
+        ))}
+        <button
+          type="button"
+          onClick={limparAgendamentosDuplicados}
+          disabled={limpandoAgDup}
+          className="ml-auto px-3.5 py-2 rounded-xl bg-rose-600 text-white font-bold flex items-center gap-1.5 disabled:opacity-50"
+        >
+          <Trash2 className="w-4 h-4" />
+          {limpandoAgDup ? "Limpando..." : "Limpar Agendamentos Duplicados"}
+        </button>
       </div>
-
-      {feedback && (
-        <div className="bg-teal-50 border border-teal-200 text-teal-900 rounded-xl px-4 py-2.5 text-xs font-semibold">
-          {feedback}
-        </div>
-      )}
-
-      {auditoriaDup && (
-        <div className="bg-white rounded-2xl border p-4 space-y-3 text-xs">
-          <h3 className="font-bold text-slate-800">Resultado da Auditoria de CPF Duplicado</h3>
-          {auditoriaDup.gruposRepetidos.length === 0 ? (
-            <p className="text-slate-500">Nenhum CPF repetido encontrado.</p>
-          ) : (
-            <div className="space-y-2">
-              {auditoriaDup.gruposRepetidos.map((g) => (
-                <div key={g.cpf} className="border rounded-xl p-3 space-y-1.5 bg-slate-50">
-                  <div className="flex justify-between font-bold">
-                    <span>CPF: {g.cpf}</span>
-                    <span className={g.status === "ok" ? "text-teal-700" : "text-amber-700"}>
-                      {g.status === "ok" ? `Manter abertas • Apagar ${g.removerCount}` : "Revisar manual (0 sessões em aberto)"}
-                    </span>
-                  </div>
-                  {g.itens.map((it) => (
-                    <div key={it.id} className="flex justify-between text-[11px] text-slate-700">
-                      <span>{it.nome} <span className="text-slate-400">({it.id})</span></span>
-                      <span>{it.realizadas}/{it.compradas} • <strong>{it.abertas} em aberto</strong></span>
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+      {feedback && <div className="bg-teal-50 border border-teal-200 text-teal-900 rounded-xl px-4 py-2.5 font-semibold">{feedback}</div>}
 
       {sub === "atendentes" && (
-        <div className="bg-white rounded-2xl border p-4 space-y-3 text-xs">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!nomeAt.trim()) return;
-              await addDoc(collection(db, "atendentes"), { nome: nomeAt.trim().toUpperCase(), funcao: "Técnica", ativo: true, criadoEm: serverTimestamp() });
-              setNomeAt("");
-              setFeedback("Atendente adicionada.");
-            }}
-            className="flex gap-2"
-          >
+        <div className="bg-white rounded-2xl border p-4 space-y-3">
+          <form onSubmit={async (e) => { e.preventDefault(); if (!nomeAt.trim()) return; await addDoc(collection(db, "atendentes"), { nome: nomeAt.trim().toUpperCase(), funcao: "Técnica", ativo: true, criadoEm: serverTimestamp() }); setNomeAt(""); }} className="flex gap-2">
             <input value={nomeAt} onChange={(e) => setNomeAt(e.target.value)} placeholder="Nome da atendente" className="flex-1 border rounded-lg px-3 py-2" />
-            <button type="submit" className="px-4 py-2 rounded-xl bg-teal-600 text-white font-bold">Adicionar</button>
+            <button className="px-4 py-2 rounded-xl bg-teal-600 text-white font-bold">Adicionar</button>
           </form>
-          <div className="divide-y">
-            {listaAtendentes.map((a) => (
-              <div key={a.id} className="py-2 flex justify-between">
-                <span>{a.nome}</span>
-                <button type="button" onClick={() => deleteDoc(doc(db, "atendentes", a.id))} className="text-rose-600"><Trash2 className="w-4 h-4" /></button>
-              </div>
-            ))}
-          </div>
+          <div className="divide-y">{atendentes.map((a) => <div key={a.id} className="py-2 flex justify-between"><span>{a.nome}</span><button onClick={() => deleteDoc(doc(db, "atendentes", a.id))} className="text-rose-600"><Trash2 className="w-4 h-4" /></button></div>)}</div>
         </div>
       )}
 
       {sub === "importar_csv" && (
-        <div className="bg-white rounded-2xl border p-5 text-xs">
-          <input ref={inputCsvRef} type="file" accept=".csv" className="hidden" onChange={importarCSV} />
+        <div className="bg-white rounded-2xl border p-5">
+          <input ref={inputCsvRef} type="file" accept=".csv" className="hidden" onChange={async (e) => {
+            const file = e.target.files?.[0]; if (!file) return;
+            const linhas = (await file.text()).split(/\r?\n/).filter((l) => l.trim());
+            const sep = linhas[0]?.includes(";") ? ";" : ",";
+            for (let i = 1; i < linhas.length; i++) {
+              const [nome, cpf, email, celular, cidade] = linhas[i].split(sep).map((v) => v.replace(/^"|"$/g, "").trim());
+              if (!nome) continue;
+              await addDoc(collection(db, "clientes"), { ...criarFormularioVazio(), nome, cpf: cpf || "", email: email || "", celular: celular || "", cidade: cidade || "Mamanguape", criadoEm: serverTimestamp() });
+            }
+            setFeedback("Clientes importados."); e.target.value = "";
+          }} />
           <button type="button" onClick={() => inputCsvRef.current?.click()} className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold">Selecionar CSV de Clientes</button>
         </div>
       )}
 
-      {sub === "importar_pacotes" && (
-        <div className="bg-white rounded-2xl border p-5 text-xs">
-          <input ref={inputPacRef} type="file" accept=".csv" className="hidden" onChange={importarPacotes} />
-          <button type="button" onClick={() => inputPacRef.current?.click()} className="px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold">Selecionar CSV de Pacotes</button>
-        </div>
-      )}
-
       {sub === "pacotes" && (
-        <div className="bg-white rounded-2xl border p-4 space-y-3 text-xs">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!nomePac.trim()) return;
-              await addDoc(collection(db, "pacotes"), { nome: nomePac.trim(), numSessoes: Number(sessPac) || 0, valorUnitario: Number(valPac) || 0, criadoEm: serverTimestamp() });
-              setNomePac("");
-              setFeedback("Pacote salvo.");
-            }}
-            className="grid grid-cols-1 sm:grid-cols-4 gap-2"
-          >
+        <div className="bg-white rounded-2xl border p-4 space-y-3">
+          <form onSubmit={async (e) => { e.preventDefault(); if (!nomePac.trim()) return; await addDoc(collection(db, "pacotes"), { nome: nomePac.trim(), numSessoes: Number(sessPac) || 0, valorUnitario: Number(valPac) || 0, criadoEm: serverTimestamp() }); setNomePac(""); }} className="grid grid-cols-1 sm:grid-cols-4 gap-2">
             <input value={nomePac} onChange={(e) => setNomePac(e.target.value)} placeholder="Nome do pacote" className="border rounded-lg px-3 py-2" />
             <input type="number" value={sessPac} onChange={(e) => setSessPac(e.target.value)} className="border rounded-lg px-3 py-2" />
             <input type="number" step="0.01" value={valPac} onChange={(e) => setValPac(e.target.value)} className="border rounded-lg px-3 py-2" />
-            <button type="submit" className="rounded-xl bg-teal-600 text-white font-bold">Salvar Pacote</button>
+            <button className="rounded-xl bg-teal-600 text-white font-bold">Salvar</button>
           </form>
-          <div className="divide-y">
-            {listaPacotes.map((p) => (
-              <div key={p.id} className="py-2 flex justify-between">
-                <span><strong>{p.nome}</strong> • {p.numSessoes} sessões • {formatarBRL(p.valorUnitario)}</span>
-                <button type="button" onClick={() => deleteDoc(doc(db, "pacotes", p.id))} className="text-rose-600"><Trash2 className="w-4 h-4" /></button>
-              </div>
-            ))}
-          </div>
+          <div className="divide-y">{pacotes.map((p) => <div key={p.id} className="py-2 flex justify-between"><span><strong>{p.nome}</strong> • {p.numSessoes} sessões • {formatarBRL(p.valorUnitario)}</span><button onClick={() => deleteDoc(doc(db, "pacotes", p.id))} className="text-rose-600"><Trash2 className="w-4 h-4" /></button></div>)}</div>
         </div>
       )}
 
       {sub === "pagseguro" && (
-        <div className="space-y-4 text-xs">
-          <form onSubmit={salvarResumoPagSeguro} className="bg-white rounded-2xl border p-4 space-y-3 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="space-y-4">
+          <form onSubmit={async (e) => {
+            e.preventDefault(); setSalvandoResumoPag(true);
+            try { await setDoc(doc(db, "pagseguro_resumo", "mamanguape"), { saldo: parseNumeroBR(pagResumo.saldo), vendasAReceber: parseNumeroBR(pagResumo.vendasAReceber), atualizadoPor: userEmail || EMAIL_ADMIN, atualizadoEm: serverTimestamp() }, { merge: true }); setFeedback("Resumo salvo."); }
+            finally { setSalvandoResumoPag(false); }
+          }} className="bg-white rounded-2xl border p-4 space-y-3">
+            <div className="flex flex-wrap justify-between gap-2">
               <h2 className="text-base font-bold text-teal-800">PagSeguro • Resumo Manual</h2>
-              <div className="flex flex-wrap gap-2">
-                <input ref={inputPagSeguroRef} type="file" accept=".csv" className="hidden" onChange={importarCSVpagSeguro} />
-                <button type="button" onClick={() => inputPagSeguroRef.current?.click()} className="px-3.5 py-2 rounded-xl bg-indigo-600 text-white font-bold">Importar Relatório CSV</button>
-              </div>
+              <input ref={inputPagSeguroRef} type="file" accept=".csv" className="hidden" onChange={importarCSVpagSeguro} />
+              <button type="button" onClick={() => inputPagSeguroRef.current?.click()} className="px-3.5 py-2 rounded-xl bg-indigo-600 text-white font-bold">Importar Relatório CSV</button>
             </div>
-
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-              <div className="space-y-1">
-                <label className="font-semibold text-slate-600">Saldo (R$)</label>
-                <input type="number" step="0.01" value={pagResumo.saldo} onChange={(e) => setPagResumo((p) => ({ ...p, saldo: e.target.value }))} placeholder="0,00" className="w-full border rounded-lg px-3 py-2 font-bold text-teal-900 bg-teal-50/40" />
-              </div>
-              <div className="space-y-1">
-                <label className="font-semibold text-slate-600">Vendas a Receber (R$)</label>
-                <input type="number" step="0.01" value={pagResumo.vendasAReceber} onChange={(e) => setPagResumo((p) => ({ ...p, vendasAReceber: e.target.value }))} placeholder="0,00" className="w-full border rounded-lg px-3 py-2 font-bold text-sky-900 bg-sky-50/40" />
-              </div>
-              <button type="submit" disabled={salvandoResumoPag} className="px-4 py-2 rounded-xl bg-teal-600 text-white font-bold">
-                {salvandoResumoPag ? "Salvando..." : "Salvar Saldo e Vendas a Receber"}
-              </button>
+              <input type="number" step="0.01" value={pagResumo.saldo} onChange={(e) => setPagResumo((p) => ({ ...p, saldo: e.target.value }))} placeholder="Saldo (R$)" className="border rounded-lg px-3 py-2 font-bold" />
+              <input type="number" step="0.01" value={pagResumo.vendasAReceber} onChange={(e) => setPagResumo((p) => ({ ...p, vendasAReceber: e.target.value }))} placeholder="Vendas a Receber (R$)" className="border rounded-lg px-3 py-2 font-bold" />
+              <button disabled={salvandoResumoPag} className="px-4 py-2 rounded-xl bg-teal-600 text-white font-bold">{salvandoResumoPag ? "Salvando..." : "Salvar Resumo"}</button>
             </div>
-
             {(() => {
-              const saldoInfo = parseNumeroBR(pagResumo.saldo);
-              const vendasReceberInfo = parseNumeroBR(pagResumo.vendasAReceber);
-              const totalInformado = saldoInfo + vendasReceberInfo;
-              const saldoRelatorios = totaisPagSeguro.saldoCalculado;
-              const diferenca = totalInformado - saldoRelatorios;
-              const bateu = Math.abs(diferenca) < 0.01;
+              const totalInfo = parseNumeroBR(pagResumo.saldo) + parseNumeroBR(pagResumo.vendasAReceber);
+              const dif = totalInfo - totaisPagSeguro.saldoCalculado;
+              const bateu = Math.abs(dif) < 0.01;
               return (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t">
-                  <div className="bg-slate-50 border rounded-xl p-3">
-                    <p className="text-slate-600 font-semibold">Total (Saldo + Vendas a Receber)</p>
-                    <p className="text-sm font-bold text-slate-900">{formatarBRL(totalInformado)}</p>
-                  </div>
-                  <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3">
-                    <p className="text-indigo-800 font-semibold">Saldo dos Relatórios (Inicial + Líq. − Saídas)</p>
-                    <p className="text-sm font-bold text-indigo-950">{formatarBRL(saldoRelatorios)}</p>
-                  </div>
-                  <div className={`border rounded-xl p-3 ${bateu ? "bg-emerald-50 border-emerald-300 text-emerald-950" : "bg-rose-50 border-rose-300 text-rose-950"}`}>
-                    <p className="font-semibold">{bateu ? "Conciliação: Bateu ✓" : "Diferença (a conferir)"}</p>
-                    <p className="text-sm font-bold">{bateu ? formatarBRL(0) : formatarBRL(diferenca)}</p>
-                  </div>
+                <div className="grid grid-cols-3 gap-2.5 pt-2 border-t">
+                  <div className="bg-slate-50 border rounded-xl p-3"><p>Total Informado</p><p className="font-bold">{formatarBRL(totalInfo)}</p></div>
+                  <div className="bg-indigo-50 border rounded-xl p-3"><p>Saldo dos Relatórios</p><p className="font-bold">{formatarBRL(totaisPagSeguro.saldoCalculado)}</p></div>
+                  <div className={`border rounded-xl p-3 ${bateu ? "bg-emerald-50 border-emerald-300" : "bg-rose-50 border-rose-300"}`}><p>{bateu ? "Bateu ✓" : "Diferença"}</p><p className="font-bold">{bateu ? formatarBRL(0) : formatarBRL(dif)}</p></div>
                 </div>
               );
             })()}
           </form>
 
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-            <div className="bg-white border rounded-xl p-3"><p className="text-slate-500">Saldo Inicial</p><p className="font-bold text-slate-900">{formatarBRL(totaisPagSeguro.saldoInicial)}</p></div>
-            <div className="bg-white border rounded-xl p-3"><p className="text-slate-500">Valor Bruto</p><p className="font-bold text-slate-900">{formatarBRL(totaisPagSeguro.brutoTotal)}</p></div>
-            <div className="bg-white border rounded-xl p-3"><p className="text-slate-500">Taxas</p><p className="font-bold text-amber-800">{formatarBRL(totaisPagSeguro.taxaTotal)}</p></div>
-            <div className="bg-white border rounded-xl p-3"><p className="text-slate-500">Valor Líquido</p><p className="font-bold text-emerald-800">{formatarBRL(totaisPagSeguro.liquidoTotal)}</p></div>
-            <div className="bg-white border rounded-xl p-3"><p className="text-slate-500">Saídas</p><p className="font-bold text-rose-700">{formatarBRL(totaisPagSeguro.saidasTotal)}</p></div>
-          </div>
-
-          <form onSubmit={lancarPagSeguro} className="bg-white rounded-2xl border p-4 grid grid-cols-1 sm:grid-cols-6 gap-2.5 items-end">
-            <div className="space-y-1"><label className="font-semibold text-slate-600">Data</label><input type="date" required value={pagData} onChange={(e) => setPagData(e.target.value)} className="w-full border rounded-lg px-2.5 py-2" /></div>
-            <div className="space-y-1">
-              <label className="font-semibold text-slate-600">Tipo de Transação</label>
-              <select value={pagTipo} onChange={(e) => setPagTipo(e.target.value)} className="w-full border rounded-lg px-2.5 py-2 bg-white">
-                <option value="Saldo Inicial">Saldo Inicial</option>
-                <option value="Venda">Venda</option>
-                <option value="Saída">Saída</option>
-              </select>
-            </div>
-            <div className="space-y-1"><label className="font-semibold text-slate-600">Descrição</label><input value={pagDescricao} onChange={(e) => setPagDescricao(e.target.value)} placeholder="Ex.: Débito / Pix / Saque" className="w-full border rounded-lg px-2.5 py-2" /></div>
-            <div className="space-y-1"><label className="font-semibold text-slate-600">Valor Bruto</label><input type="number" step="0.01" required value={pagBruto} onChange={(e) => setPagBruto(e.target.value)} placeholder="0,00" className="w-full border rounded-lg px-2.5 py-2" /></div>
-            <div className="space-y-1"><label className="font-semibold text-slate-600">Taxa</label><input type="number" step="0.01" value={pagTaxa} onChange={(e) => setPagTaxa(e.target.value)} placeholder="0,00" className="w-full border rounded-lg px-2.5 py-2" /></div>
+          <form onSubmit={async (e) => {
+            e.preventDefault();
+            const brutoNum = parseNumeroBR(pagBruto);
+            const taxaNum = pagTipo === "Venda" ? parseNumeroBR(pagTaxa) : 0;
+            const liquidoNum = pagTipo === "Saída" ? -Math.abs(parseNumeroBR(pagLiquido || pagBruto)) : pagLiquido !== "" ? parseNumeroBR(pagLiquido) : brutoNum - taxaNum;
+            await addDoc(collection(db, "pagseguro_lancamentos"), { data: pagData || hoje, tipo: pagTipo, descricao: pagDescricao.trim() || pagTipo, valorBruto: pagTipo === "Saída" ? -Math.abs(brutoNum) : brutoNum, taxa: taxaNum, valorLiquido: liquidoNum, anulado: false, criadoPor: userEmail || EMAIL_ADMIN, criadoEm: serverTimestamp() });
+            setPagDescricao(""); setPagBruto(""); setPagLiquido("");
+          }} className="bg-white rounded-2xl border p-4 grid grid-cols-1 sm:grid-cols-6 gap-2">
+            <input type="date" value={pagData} onChange={(e) => setPagData(e.target.value)} className="border rounded-lg px-2.5 py-2" />
+            <select value={pagTipo} onChange={(e) => setPagTipo(e.target.value)} className="border rounded-lg px-2.5 py-2 bg-white"><option>Saldo Inicial</option><option>Venda</option><option>Saída</option></select>
+            <input value={pagDescricao} onChange={(e) => setPagDescricao(e.target.value)} placeholder="Descrição" className="border rounded-lg px-2.5 py-2" />
+            <input type="number" step="0.01" required value={pagBruto} onChange={(e) => setPagBruto(e.target.value)} placeholder="Valor Bruto" className="border rounded-lg px-2.5 py-2" />
+            <input type="number" step="0.01" value={pagTaxa} onChange={(e) => setPagTaxa(e.target.value)} placeholder="Taxa" className="border rounded-lg px-2.5 py-2" />
             <div className="flex gap-1.5">
-              <div className="flex-1 space-y-1"><label className="font-semibold text-slate-600">Valor Líquido</label><input type="number" step="0.01" value={pagLiquido} onChange={(e) => setPagLiquido(e.target.value)} placeholder="Auto" className="w-full border rounded-lg px-2.5 py-2" /></div>
-              <button type="submit" className="self-end px-3.5 py-2 rounded-xl bg-teal-600 text-white font-bold">Lançar</button>
+              <input type="number" step="0.01" value={pagLiquido} onChange={(e) => setPagLiquido(e.target.value)} placeholder="Líquido" className="w-full border rounded-lg px-2 py-2" />
+              <button className="px-3 rounded-xl bg-teal-600 text-white font-bold">Lançar</button>
             </div>
           </form>
 
-          <div className="bg-white rounded-2xl border overflow-x-auto">
-            <div className="p-3 border-b flex flex-wrap items-center justify-between gap-2">
-              <span className="font-bold text-slate-800">Relatório PagSeguro ({lancamentosPagFiltrados.length})</span>
-              <input value={filtroPag} onChange={(e) => setFiltroPag(e.target.value)} placeholder="Filtrar data, tipo ou descrição..." className="border rounded-lg px-3 py-1.5 w-60" />
-            </div>
-            <table className="w-full text-left">
-              <thead>
-                <tr className="bg-slate-100 border-b">
-                  <th className="p-2.5">Data</th>
-                  <th className="p-2.5">Tipo de Transação</th>
-                  <th className="p-2.5">Valor Bruto</th>
-                  <th className="p-2.5">Taxa</th>
-                  <th className="p-2.5">Valor Líquido</th>
-                  <th className="p-2.5 text-right">Ações</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lancamentosPagFiltrados.length === 0 ? (
-                  <tr><td colSpan={6} className="p-4 text-center text-slate-500">Nenhum lançamento do PagSeguro encontrado.</td></tr>
-                ) : (
-                  lancamentosPagFiltrados.map((item) => {
-                    const bruto = Number(item.valorBruto) || 0;
-                    const taxa = Number(item.taxa) || 0;
-                    const liquido = item.valorLiquido !== undefined && item.valorLiquido !== null ? Number(item.valorLiquido) || 0 : bruto - taxa;
-                    return (
-                      <tr key={item.id} className={`border-b ${item.anulado ? "bg-slate-50 text-slate-400" : ""}`}>
-                        <td className="p-2.5">{formatarDataBR(item.data)}</td>
-                        <td className="p-2.5 font-semibold">
-                          {item.tipo || "Venda"}{item.descricao ? ` • ${item.descricao}` : ""}
-                          {item.anulado && <span className="ml-2 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px]">Anulado</span>}
-                        </td>
-                        <td className="p-2.5">{formatarBRL(bruto)}</td>
-                        <td className="p-2.5">{formatarBRL(taxa)}</td>
-                        <td className="p-2.5 font-bold text-emerald-800">{formatarBRL(liquido)}</td>
-                        <td className="p-2.5 text-right space-x-1.5 whitespace-nowrap">
-                          <button type="button" onClick={() => updateDoc(doc(db, "pagseguro_lancamentos", item.id), { anulado: !item.anulado })} className="px-2 py-1 rounded bg-amber-100 text-amber-900 font-semibold">{item.anulado ? "Reativar" : "Anular"}</button>
-                          <button type="button" onClick={() => deleteDoc(doc(db, "pagseguro_lancamentos", item.id))} className="p-1 rounded bg-rose-50 text-rose-600" title="Excluir"><Trash2 className="w-3.5 h-3.5 inline" /></button>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+          <div className="bg-white rounded-2xl border divide-y">
+            {lancamentosPag.map((item) => (
+              <div key={item.id} className="p-2.5 flex justify-between items-center">
+                <span>{formatarDataBR(item.data)} • <strong>{item.tipo}</strong> • {item.descricao}</span>
+                <div className="flex items-center gap-2">
+                  <span className="font-bold">{formatarBRL(item.valorLiquido)}</span>
+                  <button onClick={() => deleteDoc(doc(db, "pagseguro_lancamentos", item.id))} className="text-rose-600"><Trash2 className="w-4 h-4" /></button>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}
@@ -2111,18 +1118,12 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], userEmail = "
 function FormularioAnamnese({ dados, setDados, onSave, salvando, modoPublico = false, onCancel }) {
   const [aba, setAba] = useState(0);
   const abas = ["1. Dados", "2. Depilação", "3. Histórico", "4. Questionário", "5. Assinatura"];
-  const toggleLista = (c, i) =>
-    setDados({ ...dados, [c]: (dados[c] || []).includes(i) ? dados[c].filter((x) => x !== i) : [...(dados[c] || []), i] });
-  const setResposta = (id, k, v) =>
-    setDados({ ...dados, respostas: { ...dados.respostas, [id]: { ...(dados.respostas?.[id] || {}), [k]: v } } });
+  const toggleLista = (c, i) => setDados({ ...dados, [c]: (dados[c] || []).includes(i) ? dados[c].filter((x) => x !== i) : [...(dados[c] || []), i] });
+  const setResposta = (id, k, v) => setDados({ ...dados, respostas: { ...dados.respostas, [id]: { ...(dados.respostas?.[id] || {}), [k]: v } } });
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-1.5 overflow-x-auto pb-1">
-        {abas.map((n, i) => (
-          <button key={n} type="button" onClick={() => setAba(i)} className={`px-3 py-2 rounded-lg text-xs font-semibold ${aba === i ? "bg-teal-600 text-white" : "bg-slate-100"}`}>{n}</button>
-        ))}
-      </div>
+      <div className="flex gap-1.5 overflow-x-auto pb-1">{abas.map((n, i) => <button key={n} type="button" onClick={() => setAba(i)} className={`px-3 py-2 rounded-lg text-xs font-semibold ${aba === i ? "bg-teal-600 text-white" : "bg-slate-100"}`}>{n}</button>)}</div>
       <div className="bg-white rounded-xl border p-4 space-y-3">
         {aba === 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
@@ -2130,16 +1131,12 @@ function FormularioAnamnese({ dados, setDados, onSave, salvando, modoPublico = f
             <input required placeholder="CPF *" value={dados.cpf || ""} onChange={(e) => setDados({ ...dados, cpf: e.target.value })} className="sm:col-span-3 border rounded-lg px-3 py-2 text-sm" />
             <input required placeholder="Celular *" value={dados.celular || ""} onChange={(e) => setDados({ ...dados, celular: e.target.value })} className="sm:col-span-3 border rounded-lg px-3 py-2 text-sm" />
             <input placeholder="E-mail" value={dados.email || ""} onChange={(e) => setDados({ ...dados, email: e.target.value })} className="sm:col-span-6 border rounded-lg px-3 py-2 text-sm" />
-            <input placeholder="Endereço (rua, av.)" value={dados.endereco || ""} onChange={(e) => setDados({ ...dados, endereco: e.target.value })} className="sm:col-span-4 border rounded-lg px-3 py-2 text-sm" />
+            <input placeholder="Endereço" value={dados.endereco || ""} onChange={(e) => setDados({ ...dados, endereco: e.target.value })} className="sm:col-span-4 border rounded-lg px-3 py-2 text-sm" />
             <input placeholder="Nº" value={dados.numero || ""} onChange={(e) => setDados({ ...dados, numero: e.target.value })} className="sm:col-span-2 border rounded-lg px-3 py-2 text-sm" />
             <input placeholder="CEP" value={dados.cep || ""} onChange={(e) => setDados({ ...dados, cep: e.target.value })} className="sm:col-span-2 border rounded-lg px-3 py-2 text-sm" />
             <input placeholder="Bairro" value={dados.bairro || ""} onChange={(e) => setDados({ ...dados, bairro: e.target.value })} className="sm:col-span-2 border rounded-lg px-3 py-2 text-sm" />
             <input placeholder="Cidade" value={dados.cidade || "Mamanguape"} onChange={(e) => setDados({ ...dados, cidade: e.target.value })} className="sm:col-span-2 border rounded-lg px-3 py-2 text-sm" />
-            <div className="sm:col-span-6 flex flex-wrap gap-1.5">
-              {COMO_CONHECEU.map((o) => (
-                <button key={o} type="button" onClick={() => toggleLista("comoConheceu", o)} className={`px-3 py-1 rounded-full text-xs border ${(dados.comoConheceu || []).includes(o) ? "bg-teal-50 border-teal-500" : "bg-white"}`}>{o}</button>
-              ))}
-            </div>
+            <div className="sm:col-span-6 flex flex-wrap gap-1.5">{COMO_CONHECEU.map((o) => <button key={o} type="button" onClick={() => toggleLista("comoConheceu", o)} className={`px-3 py-1 rounded-full text-xs border ${(dados.comoConheceu || []).includes(o) ? "bg-teal-50 border-teal-500" : "bg-white"}`}>{o}</button>)}</div>
           </div>
         )}
         {aba === 1 && <div className="grid grid-cols-2 gap-2 text-xs">{PROBLEMAS_DEPILACAO.map((o) => <label key={o} className="flex gap-2"><input type="checkbox" checked={(dados.problemasDepilacao || []).includes(o)} onChange={() => toggleLista("problemasDepilacao", o)} />{o}</label>)}</div>}
@@ -2152,11 +1149,8 @@ function FormularioAnamnese({ dados, setDados, onSave, salvando, modoPublico = f
           {aba > 0 && <button type="button" onClick={() => setAba(aba - 1)} className="px-4 py-2 rounded-xl border text-xs"><ChevronLeft className="w-4 h-4 inline" /> Anterior</button>}
           {onCancel && !modoPublico && <button type="button" onClick={onCancel} className="ml-2 text-xs text-slate-500">Cancelar</button>}
         </div>
-        {aba < 4 ? (
-          <button type="button" onClick={() => setAba(aba + 1)} className="px-5 py-2 rounded-xl bg-teal-600 text-white text-xs font-semibold">Próximo <ChevronRight className="w-4 h-4 inline" /></button>
-        ) : (
-          <button type="button" disabled={salvando || !dados.nome || !dados.celular} onClick={onSave} className="px-6 py-2 rounded-xl bg-teal-600 text-white text-xs font-semibold disabled:opacity-50"><Save className="w-4 h-4 inline mr-1" />{salvando ? "Salvando..." : "Salvar"}</button>
-        )}
+        {aba < 4 ? <button type="button" onClick={() => setAba(aba + 1)} className="px-5 py-2 rounded-xl bg-teal-600 text-white text-xs font-semibold">Próximo <ChevronRight className="w-4 h-4 inline" /></button>
+          : <button type="button" disabled={salvando || !dados.nome || !dados.celular} onClick={onSave} className="px-6 py-2 rounded-xl bg-teal-600 text-white text-xs font-semibold disabled:opacity-50"><Save className="w-4 h-4 inline mr-1" />{salvando ? "Salvando..." : "Salvar"}</button>}
       </div>
     </div>
   );
@@ -2173,6 +1167,7 @@ function ViewAgenda({ clientes, atendentes }) {
   const [buscaClienteAgenda, setBuscaClienteAgenda] = useState("");
   const [agendamentos, setAgendamentos] = useState([]);
   const [editandoAgId, setEditandoAgId] = useState(null);
+  const [salvandoAg, setSalvandoAg] = useState(false);
   const [sala, setSala] = useState("SALA 01");
   const [clienteId, setClienteId] = useState("");
   const [clienteNome, setClienteNome] = useState("");
@@ -2225,19 +1220,13 @@ function ViewAgenda({ clientes, atendentes }) {
   const montarRegiaoFinal = () => {
     const extras = areaExtra.split(/[,/+\n]+/).map((s) => s.trim()).filter(Boolean);
     const combinadas = [...areasSelecionadas];
-    for (const ex of extras) {
-      if (!combinadas.some((a) => normalizarTexto(a) === normalizarTexto(ex))) combinadas.push(ex);
-    }
+    for (const ex of extras) if (!combinadas.some((a) => normalizarTexto(a) === normalizarTexto(ex))) combinadas.push(ex);
     return combinadas.join(", ") || "Área";
   };
 
   const clienteBaixa = useMemo(() => {
     if (!baixaAgendamento) return null;
-    return (
-      clientes.find((c) => c.id === baixaAgendamento.clienteId) ||
-      clientes.find((c) => (c.nome || "").trim().toLowerCase() === (baixaAgendamento.clienteNome || "").trim().toLowerCase()) ||
-      null
-    );
+    return clientes.find((c) => c.id === baixaAgendamento.clienteId) || clientes.find((c) => (c.nome || "").trim().toLowerCase() === (baixaAgendamento.clienteNome || "").trim().toLowerCase()) || null;
   }, [baixaAgendamento, clientes]);
 
   const pacotesClienteBaixa = useMemo(() => {
@@ -2271,8 +1260,10 @@ function ViewAgenda({ clientes, atendentes }) {
 
   const salvarAgendamento = async (e) => {
     e.preventDefault();
+    if (salvandoAg) return;
     const nomeFinal = clienteNome.trim() || mapaClientesPorId[clienteId]?.nome || "";
     if (!nomeFinal) return alert("Selecione uma cliente antes de agendar.");
+
     const tecNorm = normalizarTecnica(tecnica);
     const payload = {
       sala, clienteId: clienteId || null, clienteNome: nomeFinal.trim(), celular: celular.trim(),
@@ -2280,9 +1271,29 @@ function ViewAgenda({ clientes, atendentes }) {
       regiao: montarRegiaoFinal(), observacoes: observacoes.trim(),
       tecnica: opcoesTecnicas.includes(tecNorm) ? tecNorm : tecnicaPadraoPorSala(sala),
     };
-    if (editandoAgId) await updateDoc(doc(db, "agendamentos", editandoAgId), { ...payload, atualizadoEm: serverTimestamp() });
-    else await addDoc(collection(db, "agendamentos"), { ...payload, status: "Agendado", criadoEm: serverTimestamp() });
-    limparFormularioAgenda();
+
+    if (!editandoAgId) {
+      const jaExiste = agendamentos.some(
+        (a) =>
+          a.status !== "Cancelado" &&
+          (a.data || "") === data &&
+          (a.sala || "SALA 01") === sala &&
+          (a.horaInicio || a.hora || "") === horaInicio &&
+          normalizarTexto(a.clienteNome || "") === normalizarTexto(nomeFinal)
+      );
+      if (jaExiste && !window.confirm(`Já existe um agendamento de ${nomeFinal} em ${formatarDataBR(data)} às ${horaInicio} (${sala}). Criar mesmo assim?`)) {
+        return;
+      }
+    }
+
+    setSalvandoAg(true);
+    try {
+      if (editandoAgId) await updateDoc(doc(db, "agendamentos", editandoAgId), { ...payload, atualizadoEm: serverTimestamp() });
+      else await addDoc(collection(db, "agendamentos"), { ...payload, status: "Agendado", criadoEm: serverTimestamp() });
+      limparFormularioAgenda();
+    } finally {
+      setSalvandoAg(false);
+    }
   };
 
   const abrirModalBaixa = (ag) => {
@@ -2297,7 +1308,7 @@ function ViewAgenda({ clientes, atendentes }) {
 
   const confirmarBaixaSessao = async (e) => {
     e.preventDefault();
-    if (!baixaAgendamento) return;
+    if (!baixaAgendamento || salvandoBaixa) return;
     if (areasBaixaLista.some((item) => !(item.energia || "").trim() || !(Number(item.pulsos) > 0))) {
       setErroBaixa("Preencha Pulsos (> 0) e Energia em todas as áreas para encerrar a sessão.");
       return;
@@ -2356,19 +1367,13 @@ function ViewAgenda({ clientes, atendentes }) {
 
   const diasDaSemana = useMemo(() => {
     const base = parseIsoLocal(dataFiltro);
-    const inicio = new Date(base);
-    inicio.setDate(base.getDate() - base.getDay());
-    return Array.from({ length: 7 }, (_, i) => {
-      const d = new Date(inicio);
-      d.setDate(inicio.getDate() + i);
-      return toIsoLocal(d);
-    });
+    const inicio = new Date(base); inicio.setDate(base.getDate() - base.getDay());
+    return Array.from({ length: 7 }, (_, i) => { const d = new Date(inicio); d.setDate(inicio.getDate() + i); return toIsoLocal(d); });
   }, [dataFiltro]);
 
   const diasDoMes = useMemo(() => {
     const base = parseIsoLocal(dataFiltro);
-    const ano = base.getFullYear();
-    const mes = base.getMonth();
+    const ano = base.getFullYear(), mes = base.getMonth();
     const primeiroDiaSemana = new Date(ano, mes, 1).getDay();
     const totalDiasMes = new Date(ano, mes + 1, 0).getDate();
     const celulas = Array.from({ length: primeiroDiaSemana }, () => null);
@@ -2393,8 +1398,7 @@ function ViewAgenda({ clientes, atendentes }) {
         </div>
         <p className="truncate"><strong>Áreas:</strong> {a.regiao}</p>
         <select
-          translate="no"
-          value={a.status || "Agendado"}
+          translate="no" value={a.status || "Agendado"}
           onChange={async (e) => {
             if (e.target.value === "Concluído") abrirModalBaixa(a);
             else await updateDoc(doc(db, "agendamentos", a.id), { status: e.target.value });
@@ -2423,11 +1427,7 @@ function ViewAgenda({ clientes, atendentes }) {
               return (
                 <div key={a.id} className="bg-white rounded-xl border p-2.5 flex justify-between items-center gap-2">
                   <span className="truncate"><strong>{a.clienteNome}</strong> • {a.hora}</span>
-                  {zap && (
-                    <button type="button" onClick={() => { abrirWhatsAppMesmaAba(null, zap); registrarEnvioMensagem(a, tipo); }} className={`px-2.5 py-1 rounded text-white font-semibold ${btnCls}`}>
-                      {rotulo}
-                    </button>
-                  )}
+                  {zap && <button type="button" onClick={() => { abrirWhatsAppMesmaAba(null, zap); registrarEnvioMensagem(a, tipo); }} className={`px-2.5 py-1 rounded text-white font-semibold ${btnCls}`}>{rotulo}</button>}
                 </div>
               );
             })}
@@ -2444,12 +1444,8 @@ function ViewAgenda({ clientes, atendentes }) {
           </select>
         </div>
         <input placeholder="Celular" value={celular} onChange={(e) => setCelular(e.target.value)} className="border rounded-lg px-3 py-2" />
-        <select value={sala} onChange={(e) => { setSala(e.target.value); if (!editandoAgId) setTecnica(tecnicaPadraoPorSala(e.target.value)); }} className="border rounded-lg px-3 py-2 font-bold text-teal-900 bg-teal-50/50">
-          {SALAS_AGENDA.map((s) => <option key={s}>{s}</option>)}
-        </select>
-        <select value={tecnica} onChange={(e) => setTecnica(e.target.value)} className="border rounded-lg px-3 py-2 bg-white font-semibold">
-          {opcoesTecnicas.map((t) => <option key={t}>{t}</option>)}
-        </select>
+        <select value={sala} onChange={(e) => { setSala(e.target.value); if (!editandoAgId) setTecnica(tecnicaPadraoPorSala(e.target.value)); }} className="border rounded-lg px-3 py-2 font-bold text-teal-900 bg-teal-50/50">{SALAS_AGENDA.map((s) => <option key={s}>{s}</option>)}</select>
+        <select value={tecnica} onChange={(e) => setTecnica(e.target.value)} className="border rounded-lg px-3 py-2 bg-white font-semibold">{opcoesTecnicas.map((t) => <option key={t}>{t}</option>)}</select>
         <input type="date" required value={data} onChange={(e) => setData(e.target.value)} className="border rounded-lg px-3 py-2" />
         <input type="time" required value={horaInicio} onChange={(e) => { setHoraInicio(e.target.value); setHoraFim(adicionarMinutosHora(e.target.value, 30)); }} className="border rounded-lg px-3 py-2" />
         <input type="time" required value={horaFim} onChange={(e) => setHoraFim(e.target.value)} className="border rounded-lg px-3 py-2" />
@@ -2460,7 +1456,7 @@ function ViewAgenda({ clientes, atendentes }) {
           ))}
         </div>
         <input value={observacoes} onChange={(e) => setObservacoes(e.target.value)} placeholder="Observações..." className="sm:col-span-4 border rounded-lg px-3 py-2" />
-        <button className="rounded-xl bg-teal-600 text-white font-bold">{editandoAgId ? "Salvar" : `Agendar em ${sala}`}</button>
+        <button disabled={salvandoAg} className="rounded-xl bg-teal-600 text-white font-bold disabled:opacity-50">{salvandoAg ? "Salvando..." : editandoAgId ? "Salvar" : `Agendar em ${sala}`}</button>
       </form>
 
       <div className="bg-white rounded-2xl border shadow-sm overflow-x-auto">
@@ -2653,13 +1649,12 @@ function ViewRelatorios({ clientes }) {
       .filter((c) => !termo || normalizarTexto(`${c.nome} ${c.cpf} ${c.celular}`).includes(termo))
       .map((c) => ({
         id: c.id, nome: c.nome, cpf: c.cpf, celular: c.celular,
-        pacotes: obterPacotesCliente(c).map((pct, pIdx) => ({
+        pacotes: obterPacotesCliente(c).map((pct) => ({
           id: pct.id, nome: pct.nome || pct.contrato?.plano || "Pacote",
           servicos: pct.contrato?.servicos || "-",
           compradas: Number(pct.contrato?.numSessoes) || 0,
           usadasTotal: (pct.sessoesRealizadas || []).reduce((a, s) => a + (Number(s?.sessoesAbatidas) || 1), 0),
           sessoes: (pct.sessoesRealizadas || []).map((s, idx) => ({ s, idx })).filter(({ s }) => dataNoIntervalo(s.data, dataInicio, dataFim)),
-          pIdx,
         })).filter((p) => p.sessoes.length > 0 || dataNoIntervalo(c.contrato?.dataContrato, dataInicio, dataFim)),
       }))
       .filter((c) => c.pacotes.length > 0);
@@ -2799,9 +1794,7 @@ function ViewEscalas({ atendentes = [], userEmail = "" }) {
 
   const nomesFuncionarias = useMemo(() => {
     const base = ["SARA", "HELOISA", "IVANIA"];
-    const extras = (Array.isArray(atendentes) ? atendentes : [])
-      .map((a) => normalizarTecnica(a?.nome))
-      .filter((n) => n && !base.includes(n));
+    const extras = (Array.isArray(atendentes) ? atendentes : []).map((a) => normalizarTecnica(a?.nome)).filter((n) => n && !base.includes(n));
     return [...base, ...extras];
   }, [atendentes]);
 
@@ -2813,12 +1806,7 @@ function ViewEscalas({ atendentes = [], userEmail = "" }) {
     const lista = Array.from({ length: total }, (_, idx) => {
       const dia = idx + 1;
       const dt = new Date(y, m, dia);
-      return {
-        dia,
-        iso: toIsoLocal(dt),
-        dow: dt.getDay(),
-        sigla: dt.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "").toUpperCase().slice(0, 3),
-      };
+      return { dia, iso: toIsoLocal(dt), dow: dt.getDay(), sigla: dt.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "").toUpperCase().slice(0, 3) };
     });
     return { ano: y, mesIdx: m, diasLista: lista };
   }, [mesRef]);
@@ -2862,8 +1850,7 @@ function ViewEscalas({ atendentes = [], userEmail = "" }) {
         setFolgas(d?.folgas || escalaBaseMes);
         setFeriadosExtras(d?.feriadosExtras || {});
       } else {
-        setFolgas(escalaBaseMes);
-        setFeriadosExtras({});
+        setFolgas(escalaBaseMes); setFeriadosExtras({});
       }
     });
     return unsub;
@@ -2877,23 +1864,6 @@ function ViewEscalas({ atendentes = [], userEmail = "" }) {
       else atual[k] = "F";
       return { ...prev, [nome]: atual };
     });
-  };
-
-  const adicionarFeriado = async (e) => {
-    e.preventDefault();
-    if (!novaDataFeriado) return;
-    const updated = { ...feriadosExtras, [novaDataFeriado]: (novoNomeFeriado || "").trim() || "Feriado" };
-    setFeriadosExtras(updated); setNovoNomeFeriado("");
-    await setDoc(doc(db, "escalas_mensais", novaDataFeriado.slice(0, 7)), { feriadosExtras: updated, atualizadoPor: userEmail || EMAIL_ADMIN, atualizadoEm: serverTimestamp() }, { merge: true });
-    setFeedback(`Feriado ${formatarDataBR(novaDataFeriado)} marcado com FR.`);
-  };
-
-  const salvarEscalaMes = async () => {
-    setSalvando(true);
-    try {
-      await setDoc(doc(db, "escalas_mensais", mesRef), { mes: mesRef, ano, mesNumero: mesIdx + 1, folgas, feriadosExtras, atualizadoPor: userEmail || EMAIL_ADMIN, atualizadoEm: serverTimestamp() }, { merge: true });
-      setFeedback(`Escala de ${mesRef} salva.`);
-    } finally { setSalvando(false); }
   };
 
   const diasVisiveis = useMemo(() => {
@@ -2912,20 +1882,29 @@ function ViewEscalas({ atendentes = [], userEmail = "" }) {
       <div className="bg-white rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-base font-bold text-teal-800">Escalas</h2>
-          {["dia", "semana", "mes"].map((m) => (
-            <button key={m} type="button" onClick={() => setModoVisao(m)} className={`px-2.5 py-1 rounded-md font-bold ${modoVisao === m ? "bg-teal-600 text-white" : "bg-slate-100"}`}>{m.toUpperCase()}</button>
-          ))}
+          {["dia", "semana", "mes"].map((m) => <button key={m} type="button" onClick={() => setModoVisao(m)} className={`px-2.5 py-1 rounded-md font-bold ${modoVisao === m ? "bg-teal-600 text-white" : "bg-slate-100"}`}>{m.toUpperCase()}</button>)}
           <button type="button" onClick={() => setDataRef((p) => deslocarPeriodoIso(p, modoVisao, -1))} className="p-1.5 border rounded-lg"><ChevronLeft className="w-4 h-4" /></button>
           <input type="date" value={dataRef} onChange={(e) => setDataRef(e.target.value || hojeIso)} className="border rounded-lg px-2.5 py-1.5 font-semibold" />
           <button type="button" onClick={() => setDataRef((p) => deslocarPeriodoIso(p, modoVisao, 1))} className="p-1.5 border rounded-lg"><ChevronRight className="w-4 h-4" /></button>
         </div>
         <div className="flex gap-2">
           <button type="button" onClick={() => setFolgas(escalaBaseMes)} className="px-3.5 py-2 rounded-xl border bg-slate-50 font-bold">Aplicar Padrão do Mês</button>
-          <button type="button" onClick={salvarEscalaMes} disabled={salvando} className="px-4 py-2 rounded-xl bg-teal-600 text-white font-bold flex items-center gap-1.5"><Save className="w-4 h-4" /> {salvando ? "Salvando..." : "Salvar Escala"}</button>
+          <button type="button" disabled={salvando} onClick={async () => {
+            setSalvando(true);
+            try { await setDoc(doc(db, "escalas_mensais", mesRef), { mes: mesRef, ano, mesNumero: mesIdx + 1, folgas, feriadosExtras, atualizadoPor: userEmail || EMAIL_ADMIN, atualizadoEm: serverTimestamp() }, { merge: true }); setFeedback(`Escala de ${mesRef} salva.`); }
+            finally { setSalvando(false); }
+          }} className="px-4 py-2 rounded-xl bg-teal-600 text-white font-bold flex items-center gap-1.5"><Save className="w-4 h-4" /> {salvando ? "Salvando..." : "Salvar Escala"}</button>
         </div>
       </div>
 
-      <form onSubmit={adicionarFeriado} className="bg-white rounded-2xl border p-3.5 flex flex-wrap items-end gap-2.5 text-xs">
+      <form onSubmit={async (e) => {
+        e.preventDefault();
+        if (!novaDataFeriado) return;
+        const updated = { ...feriadosExtras, [novaDataFeriado]: (novoNomeFeriado || "").trim() || "Feriado" };
+        setFeriadosExtras(updated); setNovoNomeFeriado("");
+        await setDoc(doc(db, "escalas_mensais", novaDataFeriado.slice(0, 7)), { feriadosExtras: updated, atualizadoPor: userEmail || EMAIL_ADMIN, atualizadoEm: serverTimestamp() }, { merge: true });
+        setFeedback(`Feriado ${formatarDataBR(novaDataFeriado)} marcado com FR.`);
+      }} className="bg-white rounded-2xl border p-3.5 flex flex-wrap items-end gap-2.5 text-xs">
         <input type="date" value={novaDataFeriado} onChange={(e) => setNovaDataFeriado(e.target.value)} className="border rounded-lg px-2.5 py-1.5" />
         <input value={novoNomeFeriado} onChange={(e) => setNovoNomeFeriado(e.target.value)} placeholder="Descrição do feriado" className="border rounded-lg px-3 py-1.5 flex-1 min-w-[180px]" />
         <button type="submit" className="px-3.5 py-2 rounded-xl bg-amber-500 text-white font-bold">Marcar Feriado (FR)</button>
@@ -2948,9 +1927,7 @@ function ViewEscalas({ atendentes = [], userEmail = "" }) {
             </tr>
             <tr className="bg-slate-50 border-b text-[10px]">
               <th className="p-1.5 text-left sticky left-0 bg-slate-50 z-10">Dia Semana</th>
-              {diasVisiveis.map(({ iso, sigla }) => (
-                <th key={iso} className={`p-1 border-l ${mapaFeriadosMes[iso] ? "bg-yellow-200 text-yellow-950 font-bold" : ""}`}>{sigla}</th>
-              ))}
+              {diasVisiveis.map(({ iso, sigla }) => <th key={iso} className={`p-1 border-l ${mapaFeriadosMes[iso] ? "bg-yellow-200 text-yellow-950 font-bold" : ""}`}>{sigla}</th>)}
               <th className="p-1 border-l" />
             </tr>
           </thead>
