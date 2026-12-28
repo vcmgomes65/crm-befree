@@ -1572,7 +1572,7 @@ const excluirAgendamentoUnico = async (ag) => {
                 <div className="p-2 text-right pr-2.5 text-[11px] font-semibold text-slate-500 border-r">{slot}</div>
                 {SALAS_AGENDA.map((nomeSala) => (
                   <div key={nomeSala} className="p-1.5 space-y-1 border-r last:border-r-0">
-                    {listaDoDia.filter((a) => (a.sala || "SALA 01") === nomeSala && (a.horaInicio || a.hora || "").startsWith(slot.slice(0, 2))).map(renderCartaoAgendamento)}
+                  {listaDoDia.filter((a) => (a.sala || "SALA 01") === nomeSala && (a.horaInicio || a.hora || "").slice(0, 5) === slot.slice(0, 5)).map(renderCartaoAgendamento)}
                   </div>
                 ))}
               </div>
