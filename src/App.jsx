@@ -3330,19 +3330,256 @@ function ViewAgenda({ clientes, atendentes }) {
 }
 
 function ViewCaixa({ movimentacoes }) {
+  const hoje = toIsoLocal(new Date());
+  const [editandoId, setEditandoId] = useState(null);
+  const [dataMov, setDataMov] = useState(hoje);
+  const [tipo, setTipo] = useState("Entrada");
   const [descricao, setDescricao] = useState("");
   const [valor, setValor] = useState("");
-  const [tipo, setTipo] = useState("Entrada");
+  const [salvando, setSalvando] = useState(false);
+
+  const listaOrdenada = useMemo(() => {
+    const arr = Array.isArray(movimentacoes) ? [...movimentacoes] : [];
+    return arr.sort((a, b) => {
+      const da = normalizarDataIso(a.data) || "";
+      const dbData = normalizarDataIso(b.data) || "";
+      if (da !== dbData) return da.localeCompare(dbData);
+      return String(a.id || "").localeCompare(String(b.id || ""));
+    });
+  }, [movimentacoes]);
+
+  const resumo = useMemo(() => {
+    let entradas = 0;
+    let saidas = 0;
+    const linhasComSaldo = listaOrdenada.map((m) => {
+      const anulado = Boolean(m.anulado) || m.status === "Anulado";
+      const val = Number(m.valor) || 0;
+      if (!anulado) {
+        if (m.tipo === "Saída") saidas += val;
+        else entradas += val;
+      }
+      return {
+        ...m,
+        anulado,
+        saldoAcumulado: entradas - saidas,
+      };
+    });
+    return {
+      entradas,
+      saidas,
+      saldo: entradas - saidas,
+      linhas: linhasComSaldo.reverse(),
+    };
+  }, [listaOrdenada]);
+
+  const limparForm = () => {
+    setEditandoId(null);
+    setDataMov(hoje);
+    setTipo("Entrada");
+    setDescricao("");
+    setValor("");
+  };
+
+  const iniciarEdicao = (m) => {
+    setEditandoId(m.id);
+    setDataMov(normalizarDataIso(m.data) || hoje);
+    setTipo(m.tipo === "Saída" ? "Saída" : "Entrada");
+    setDescricao(m.descricao || "");
+    setValor(String(m.valor ?? ""));
+  };
+
+  const salvarMovimento = async (e) => {
+    e.preventDefault();
+    if (!descricao.trim()) return;
+    setSalvando(true);
+    try {
+      const payload = {
+        data: dataMov || hoje,
+        tipo,
+        descricao: descricao.trim(),
+        valor: Number(valor) || 0,
+      };
+      if (editandoId) {
+        await updateDoc(doc(db, "caixa", editandoId), {
+          ...payload,
+          atualizadoEm: serverTimestamp(),
+        });
+      } else {
+        await addDoc(collection(db, "caixa"), {
+          ...payload,
+          status: "Ativo",
+          anulado: false,
+          criadoEm: serverTimestamp(),
+        });
+      }
+      limparForm();
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const alternarAnular = async (m) => {
+    const novoAnulado = !Boolean(m.anulado || m.status === "Anulado");
+    if (novoAnulado && !window.confirm(`Anular o lançamento "${m.descricao}"?`)) return;
+    await updateDoc(doc(db, "caixa", m.id), {
+      anulado: novoAnulado,
+      status: novoAnulado ? "Anulado" : "Ativo",
+      atualizadoEm: serverTimestamp(),
+    });
+  };
+
   return (
     <div className="space-y-4">
-      <form onSubmit={async (e) => { e.preventDefault(); await addDoc(collection(db, "caixa"), { tipo, descricao, valor: Number(valor) || 0, data: toIsoLocal(new Date()), criadoEm: serverTimestamp() }); setDescricao(""); setValor(""); }} className="bg-white rounded-2xl border p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
-        <select value={tipo} onChange={(e) => setTipo(e.target.value)} className="border rounded-lg px-3 py-2"><option>Entrada</option><option>Saída</option></select>
-        <input required placeholder="Descrição" value={descricao} onChange={(e) => setDescricao(e.target.value)} className="border rounded-lg px-3 py-2" />
-        <input type="number" step="0.01" required placeholder="Valor" value={valor} onChange={(e) => setValor(e.target.value)} className="border rounded-lg px-3 py-2" />
-        <button className="rounded-xl bg-teal-600 text-white font-bold">Lançar</button>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5">
+          <p className="text-emerald-800 font-semibold">Entradas</p>
+          <p className="text-base font-bold text-emerald-950">{formatarBRL(resumo.entradas)}</p>
+        </div>
+        <div className="bg-rose-50 border border-rose-200 rounded-2xl p-3.5">
+          <p className="text-rose-800 font-semibold">Saídas</p>
+          <p className="text-base font-bold text-rose-950">{formatarBRL(resumo.saidas)}</p>
+        </div>
+        <div className="bg-teal-50 border border-teal-200 rounded-2xl p-3.5">
+          <p className="text-teal-800 font-semibold">Saldo Atual</p>
+          <p className="text-base font-bold text-teal-950">{formatarBRL(resumo.saldo)}</p>
+        </div>
+      </div>
+
+      <form
+        onSubmit={salvarMovimento}
+        className="bg-white rounded-2xl border p-4 grid grid-cols-1 sm:grid-cols-5 gap-3 text-xs"
+      >
+        <div className="space-y-1">
+          <label className="font-semibold text-slate-600">Data</label>
+          <input
+            type="date"
+            required
+            value={dataMov}
+            onChange={(e) => setDataMov(e.target.value)}
+            className="w-full border rounded-lg px-3 py-2 bg-white"
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="font-semibold text-slate-600">Tipo</label>
+          <select
+            value={tipo}
+            onChange={(e) => setTipo(e.target.value)}
+            className="w-full border rounded-lg px-3 py-2 bg-white"
+          >
+            <option>Entrada</option>
+            <option>Saída</option>
+          </select>
+        </div>
+        <div className="space-y-1">
+          <label className="font-semibold text-slate-600">Descrição</label>
+          <input
+            required
+            placeholder="Descrição"
+            value={descricao}
+            onChange={(e) => setDescricao(e.target.value)}
+            className="w-full border rounded-lg px-3 py-2"
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="font-semibold text-slate-600">Valor</label>
+          <input
+            type="number"
+            step="0.01"
+            required
+            placeholder="Valor"
+            value={valor}
+            onChange={(e) => setValor(e.target.value)}
+            className="w-full border rounded-lg px-3 py-2"
+          />
+        </div>
+        <div className="flex items-end gap-2">
+          <button
+            type="submit"
+            disabled={salvando}
+            className="flex-1 rounded-xl bg-teal-600 text-white font-bold py-2 px-3"
+          >
+            {salvando ? "Salvando..." : editandoId ? "Salvar" : "Lançar"}
+          </button>
+          {editandoId && (
+            <button
+              type="button"
+              onClick={limparForm}
+              className="rounded-xl border px-3 py-2 font-semibold text-slate-700"
+            >
+              Cancelar
+            </button>
+          )}
+        </div>
       </form>
-      <div className="bg-white rounded-xl border divide-y text-xs">
-        {movimentacoes.map((m) => <div key={m.id} className="p-3 flex justify-between"><span>{m.descricao} ({m.tipo})</span><span className="font-bold">{formatarBRL(m.valor)}</span></div>)}
+
+      <div className="bg-white rounded-xl border divide-y text-xs overflow-x-auto">
+        {resumo.linhas.length === 0 ? (
+          <p className="p-4 text-center text-slate-500">Nenhum movimento no caixa.</p>
+        ) : (
+          resumo.linhas.map((m) => (
+            <div
+              key={m.id}
+              className={`p-3 flex flex-wrap items-center justify-between gap-3 ${
+                m.anulado ? "bg-slate-50 text-slate-400" : ""
+              }`}
+            >
+              <div className="min-w-[220px]">
+                <span className="font-semibold text-slate-600 mr-2">
+                  {formatarDataBR(m.data)}
+                </span>
+                <span className={m.anulado ? "line-through" : "font-medium text-slate-800"}>
+                  {m.descricao}
+                </span>
+                <span className="ml-2 text-[11px] opacity-80">({m.tipo})</span>
+                {m.anulado && (
+                  <span className="ml-2 px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold">
+                    Anulado
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className="text-right">
+                  <p
+                    className={`font-bold ${
+                      m.anulado
+                        ? "line-through text-slate-400"
+                        : m.tipo === "Saída"
+                        ? "text-rose-700"
+                        : "text-emerald-700"
+                    }`}
+                  >
+                    {m.tipo === "Saída" ? "- " : "+ "}
+                    {formatarBRL(m.valor)}
+                  </p>
+                  <p className="text-[10px] text-slate-500">
+                    Saldo: <strong>{formatarBRL(m.saldoAcumulado)}</strong>
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => iniciarEdicao(m)}
+                  className="p-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  title="Editar lançamento"
+                >
+                  <Edit3 className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => alternarAnular(m)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold ${
+                    m.anulado
+                      ? "bg-amber-100 text-amber-900 hover:bg-amber-200"
+                      : "bg-rose-50 text-rose-700 hover:bg-rose-100"
+                  }`}
+                >
+                  {m.anulado ? "Reativar" : "Anular"}
+                </button>
+              </div>
+            </div>
+          ))
+        )}
       </div>
     </div>
   );
