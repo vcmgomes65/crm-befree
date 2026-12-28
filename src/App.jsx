@@ -225,7 +225,7 @@ const criarContratoVazio = () => ({
 const criarFormularioVazio = () => ({
   crmStatus: "Novo Lead", anamneseStatus: "Pendente", responsavel: "SARA",
   proximoContato: "", observacoes: "", nome: "", sexo: "F", dataNasc: "", cpf: "",
-  email: "", celular: "", profissao: "", endereco: "", bairro: "", cidade: "Mamanguape",
+  email: "", celular: "", profissao: "", endereco: "", numero: "", bairro: "", cidade: "Mamanguape",
   cep: "", comoConheceu: [], problemasDepilacao: [], problemasDepilacaoOutro: "",
   expostoSol15Dias: "", bronzeadoAtualmente: "", reacaoSol: "", historico: [],
   respostas: PERGUNTAS_CLINICAS.reduce((acc, p) => ({ ...acc, [p.id]: { valor: "", especificar: "" } }), {}),
@@ -528,7 +528,13 @@ function ContratoIntegralDocumento({
     ? `${window.location.origin}${window.location.pathname}?modo=contrato&clienteId=${cliente.id}`
     : "";
 
-  const enderecoCliente = [cliente?.endereco, cliente?.bairro, cliente?.cidade, cliente?.cep]
+  const enderecoCliente = [
+    cliente?.endereco,
+    cliente?.numero ? `nº ${cliente.numero}` : "",
+    cliente?.bairro,
+    cliente?.cidade,
+    cliente?.cep,
+  ]
     .filter(Boolean)
     .join(", ");
 
@@ -2541,31 +2547,234 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], userEmail = "
 function FormularioAnamnese({ dados, setDados, onSave, salvando, modoPublico = false, onCancel }) {
   const [aba, setAba] = useState(0);
   const abas = ["1. Dados", "2. Depilação", "3. Histórico", "4. Questionário", "5. Assinatura"];
-  const toggleLista = (c, i) => setDados({ ...dados, [c]: (dados[c] || []).includes(i) ? dados[c].filter((x) => x !== i) : [...(dados[c] || []), i] });
-  const setResposta = (id, k, v) => setDados({ ...dados, respostas: { ...dados.respostas, [id]: { ...(dados.respostas?.[id] || {}), [k]: v } } });
+  const toggleLista = (c, i) =>
+    setDados({
+      ...dados,
+      [c]: (dados[c] || []).includes(i)
+        ? dados[c].filter((x) => x !== i)
+        : [...(dados[c] || []), i],
+    });
+  const setResposta = (id, k, v) =>
+    setDados({
+      ...dados,
+      respostas: {
+        ...dados.respostas,
+        [id]: { ...(dados.respostas?.[id] || {}), [k]: v },
+      },
+    });
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-1.5 overflow-x-auto pb-1">{abas.map((n, i) => <button key={n} type="button" onClick={() => setAba(i)} className={`px-3 py-2 rounded-lg text-xs font-semibold ${aba === i ? "bg-teal-600 text-white" : "bg-slate-100"}`}>{n}</button>)}</div>
+      <div className="flex gap-1.5 overflow-x-auto pb-1">
+        {abas.map((n, i) => (
+          <button
+            key={n}
+            type="button"
+            onClick={() => setAba(i)}
+            className={`px-3 py-2 rounded-lg text-xs font-semibold ${
+              aba === i ? "bg-teal-600 text-white" : "bg-slate-100"
+            }`}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+
       <div className="bg-white rounded-xl border p-4 space-y-3">
         {aba === 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <input required placeholder="Nome *" value={dados.nome} onChange={(e) => setDados({ ...dados, nome: e.target.value })} className="sm:col-span-2 border rounded-lg px-3 py-2 text-sm" />
-            <input required placeholder="CPF *" value={dados.cpf} onChange={(e) => setDados({ ...dados, cpf: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
-            <input required placeholder="Celular *" value={dados.celular} onChange={(e) => setDados({ ...dados, celular: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
-            <input placeholder="E-mail" value={dados.email} onChange={(e) => setDados({ ...dados, email: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
-            <input placeholder="Cidade" value={dados.cidade} onChange={(e) => setDados({ ...dados, cidade: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
-            <div className="sm:col-span-2 flex flex-wrap gap-1.5">{COMO_CONHECEU.map((o) => <button key={o} type="button" onClick={() => toggleLista("comoConheceu", o)} className={`px-3 py-1 rounded-full text-xs border ${(dados.comoConheceu || []).includes(o) ? "bg-teal-50 border-teal-500" : "bg-white"}`}>{o}</button>)}</div>
+          <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
+            <input
+              required
+              placeholder="Nome *"
+              value={dados.nome || ""}
+              onChange={(e) => setDados({ ...dados, nome: e.target.value })}
+              className="sm:col-span-6 border rounded-lg px-3 py-2 text-sm"
+            />
+            <input
+              required
+              placeholder="CPF *"
+              value={dados.cpf || ""}
+              onChange={(e) => setDados({ ...dados, cpf: e.target.value })}
+              className="sm:col-span-3 border rounded-lg px-3 py-2 text-sm"
+            />
+            <input
+              required
+              placeholder="Celular *"
+              value={dados.celular || ""}
+              onChange={(e) => setDados({ ...dados, celular: e.target.value })}
+              className="sm:col-span-3 border rounded-lg px-3 py-2 text-sm"
+            />
+            <input
+              placeholder="E-mail"
+              value={dados.email || ""}
+              onChange={(e) => setDados({ ...dados, email: e.target.value })}
+              className="sm:col-span-6 border rounded-lg px-3 py-2 text-sm"
+            />
+
+            <input
+              placeholder="Endereço (rua, av.)"
+              value={dados.endereco || ""}
+              onChange={(e) => setDados({ ...dados, endereco: e.target.value })}
+              className="sm:col-span-4 border rounded-lg px-3 py-2 text-sm"
+            />
+            <input
+              placeholder="Nº"
+              value={dados.numero || ""}
+              onChange={(e) => setDados({ ...dados, numero: e.target.value })}
+              className="sm:col-span-2 border rounded-lg px-3 py-2 text-sm"
+            />
+            <input
+              placeholder="CEP"
+              value={dados.cep || ""}
+              onChange={(e) => setDados({ ...dados, cep: e.target.value })}
+              className="sm:col-span-2 border rounded-lg px-3 py-2 text-sm"
+            />
+            <input
+              placeholder="Bairro"
+              value={dados.bairro || ""}
+              onChange={(e) => setDados({ ...dados, bairro: e.target.value })}
+              className="sm:col-span-2 border rounded-lg px-3 py-2 text-sm"
+            />
+            <input
+              placeholder="Cidade"
+              value={dados.cidade || "Mamanguape"}
+              onChange={(e) => setDados({ ...dados, cidade: e.target.value })}
+              className="sm:col-span-2 border rounded-lg px-3 py-2 text-sm"
+            />
+
+            <div className="sm:col-span-6 flex flex-wrap gap-1.5">
+              {COMO_CONHECEU.map((o) => (
+                <button
+                  key={o}
+                  type="button"
+                  onClick={() => toggleLista("comoConheceu", o)}
+                  className={`px-3 py-1 rounded-full text-xs border ${
+                    (dados.comoConheceu || []).includes(o)
+                      ? "bg-teal-50 border-teal-500"
+                      : "bg-white"
+                  }`}
+                >
+                  {o}
+                </button>
+              ))}
+            </div>
           </div>
         )}
-        {aba === 1 && <div className="grid grid-cols-2 gap-2 text-xs">{PROBLEMAS_DEPILACAO.map((o) => <label key={o} className="flex gap-2"><input type="checkbox" checked={(dados.problemasDepilacao || []).includes(o)} onChange={() => toggleLista("problemasDepilacao", o)} />{o}</label>)}</div>}
-        {aba === 2 && <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">{HISTORICO_ATUAL.map((i) => <label key={i} className="flex gap-2"><input type="checkbox" checked={(dados.historico || []).includes(i)} onChange={() => toggleLista("historico", i)} />{i}</label>)}</div>}
-        {aba === 3 && <div className="space-y-2 text-xs">{PERGUNTAS_CLINICAS.map((p) => <div key={p.id} className="flex justify-between border-b pb-1"><span>{p.label}</span><div className="flex gap-1">{["Sim", "Não"].map((v) => <button key={v} type="button" onClick={() => setResposta(p.id, "valor", v)} className={`px-2 py-0.5 border rounded ${dados.respostas?.[p.id]?.valor === v ? "bg-teal-600 text-white" : "bg-white"}`}>{v}</button>)}</div></div>)}</div>}
-        {aba === 4 && <div className="space-y-3"><label className="flex gap-2 text-xs font-semibold"><input type="checkbox" checked={dados.confirmacao} onChange={(e) => setDados({ ...dados, confirmacao: e.target.checked })} />Confirmo a veracidade.</label><SignaturePad value={dados.assinatura} onChange={(s) => setDados({ ...dados, assinatura: s })} /></div>}
+
+        {aba === 1 && (
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            {PROBLEMAS_DEPILACAO.map((o) => (
+              <label key={o} className="flex gap-2">
+                <input
+                  type="checkbox"
+                  checked={(dados.problemasDepilacao || []).includes(o)}
+                  onChange={() => toggleLista("problemasDepilacao", o)}
+                />
+                {o}
+              </label>
+            ))}
+          </div>
+        )}
+
+        {aba === 2 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            {HISTORICO_ATUAL.map((i) => (
+              <label key={i} className="flex gap-2">
+                <input
+                  type="checkbox"
+                  checked={(dados.historico || []).includes(i)}
+                  onChange={() => toggleLista("historico", i)}
+                />
+                {i}
+              </label>
+            ))}
+          </div>
+        )}
+
+        {aba === 3 && (
+          <div className="space-y-2 text-xs">
+            {PERGUNTAS_CLINICAS.map((p) => (
+              <div key={p.id} className="flex justify-between border-b pb-1">
+                <span>{p.label}</span>
+                <div className="flex gap-1">
+                  {["Sim", "Não"].map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => setResposta(p.id, "valor", v)}
+                      className={`px-2 py-0.5 border rounded ${
+                        dados.respostas?.[p.id]?.valor === v
+                          ? "bg-teal-600 text-white"
+                          : "bg-white"
+                      }`}
+                    >
+                      {v}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {aba === 4 && (
+          <div className="space-y-3">
+            <label className="flex gap-2 text-xs font-semibold">
+              <input
+                type="checkbox"
+                checked={Boolean(dados.confirmacao)}
+                onChange={(e) => setDados({ ...dados, confirmacao: e.target.checked })}
+              />
+              Confirmo a veracidade.
+            </label>
+            <SignaturePad
+              value={dados.assinatura}
+              onChange={(s) => setDados({ ...dados, assinatura: s })}
+            />
+          </div>
+        )}
       </div>
+
       <div className="flex justify-between">
-        <div>{aba > 0 && <button type="button" onClick={() => setAba(aba - 1)} className="px-4 py-2 rounded-xl border text-xs"><ChevronLeft className="w-4 h-4 inline" /> Anterior</button>}{onCancel && !modoPublico && <button type="button" onClick={onCancel} className="ml-2 text-xs text-slate-500">Cancelar</button>}</div>
-        {aba < 4 ? <button type="button" onClick={() => setAba(aba + 1)} className="px-5 py-2 rounded-xl bg-teal-600 text-white text-xs font-semibold">Próximo <ChevronRight className="w-4 h-4 inline" /></button> : <button type="button" disabled={salvando || !dados.nome || !dados.celular} onClick={onSave} className="px-6 py-2 rounded-xl bg-teal-600 text-white text-xs font-semibold disabled:opacity-50"><Save className="w-4 h-4 inline mr-1" />{salvando ? "Salvando..." : "Salvar"}</button>}
+        <div>
+          {aba > 0 && (
+            <button
+              type="button"
+              onClick={() => setAba(aba - 1)}
+              className="px-4 py-2 rounded-xl border text-xs"
+            >
+              <ChevronLeft className="w-4 h-4 inline" /> Anterior
+            </button>
+          )}
+          {onCancel && !modoPublico && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="ml-2 text-xs text-slate-500"
+            >
+              Cancelar
+            </button>
+          )}
+        </div>
+        {aba < 4 ? (
+          <button
+            type="button"
+            onClick={() => setAba(aba + 1)}
+            className="px-5 py-2 rounded-xl bg-teal-600 text-white text-xs font-semibold"
+          >
+            Próximo <ChevronRight className="w-4 h-4 inline" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={salvando || !dados.nome || !dados.celular}
+            onClick={onSave}
+            className="px-6 py-2 rounded-xl bg-teal-600 text-white text-xs font-semibold disabled:opacity-50"
+          >
+            <Save className="w-4 h-4 inline mr-1" />
+            {salvando ? "Salvando..." : "Salvar"}
+          </button>
+        )}
       </div>
     </div>
   );
