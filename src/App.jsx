@@ -209,7 +209,7 @@ const CLAUSULAS_CONTRATO = [
 
 const soDigitos = (str) => (str || "").replace(/\D/g, "");
 const normalizarTexto = (txt = "") =>
-  txt.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  txt.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").toLowerCase().trim();
 
 const criarContratoVazio = () => ({
   plano: "", validadeAte: "", servicos: "", numSessoes: 0, valorUnitario: 0,
@@ -884,43 +884,79 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], userEmail = "
   }, []);
 
   const limparAgendamentosDuplicados = async () => {
+    const parseMinutos = (h = "") => {
+      const m = String(h || "").trim().match(/^(\d{1,2}):(\d{2})/);
+      return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
+    };
+    const normalizarHoraChave = (h = "") => {
+      const m = String(h || "").trim().match(/^(\d{1,2}):(\d{2})/);
+      return m ? `${String(Number(m[1])).padStart(2, "0")}:${m[2]}` : String(h || "").trim();
+    };
+
+    const ativos = agendamentosAdmin.filter((a) => a.status !== "Cancelado");
     const grupos = new Map();
-    for (const a of agendamentosAdmin) {
-      if (a.status === "Cancelado") continue;
-      const chave = [
-        normalizarDataIso(a.data),
-        a.sala || "SALA 01",
-        a.horaInicio || a.hora || "",
-        normalizarTexto(a.clienteNome || ""),
-      ].join("|");
-      if (!grupos.has(chave)) grupos.set(chave, []);
-      grupos.get(chave).push(a);
+
+    for (const a of ativos) {
+      const dataNorm = normalizarDataIso(a.data) || String(a.data || "").trim();
+      const cliKey = a.clienteId
+        ? `id:${a.clienteId}`
+        : `nome:${normalizarTexto(a.clienteNome || "")}`;
+      const chaveExata = `${dataNorm}|${a.sala || "SALA 01"}|${normalizarHoraChave(a.horaInicio || a.hora || "")}|${cliKey}`;
+      if (!grupos.has(chaveExata)) grupos.set(chaveExata, []);
+      grupos.get(chaveExata).push({ ...a, _min: parseMinutos(a.horaInicio || a.hora || "") });
     }
 
     const paraRemover = [];
+    const idsMarcados = new Set();
+
     for (const itens of grupos.values()) {
       if (itens.length <= 1) continue;
-      const ordenados = [...itens].sort((a, b) => (a.status === "Concluído" ? 0 : 1) - (b.status === "Concluído" ? 0 : 1));
-      paraRemover.push(...ordenados.slice(1));
+      const ordenados = [...itens].sort((a, b) => {
+        const sA = a.status === "Concluído" ? 0 : 1;
+        const sB = b.status === "Concluído" ? 0 : 1;
+        if (sA !== sB) return sA - sB;
+        return String(a.id).localeCompare(String(b.id));
+      });
+      for (const extra of ordenados.slice(1)) {
+        if (!idsMarcados.has(extra.id)) {
+          idsMarcados.add(extra.id);
+          paraRemover.push(extra);
+        }
+      }
     }
 
     if (!paraRemover.length) {
-      setFeedback("Nenhum agendamento duplicado encontrado.");
+      setFeedback(`Nenhum agendamento duplicado encontrado (ativos: ${ativos.length}).`);
       return;
     }
 
-    if (!window.confirm(`Foram encontrados ${paraRemover.length} agendamento(s) duplicado(s) exato(s).\n\nDeseja remover os duplicados e manter apenas 1 por horário?`)) {
+    const diasAfetados = [...new Set(paraRemover.map((x) => normalizarDataIso(x.data) || x.data))].sort();
+    if (
+      !window.confirm(
+        `Remover ${paraRemover.length} agendamento(s) duplicado(s) em ${diasAfetados.length} dia(s) (${diasAfetados.slice(0, 5).join(", ")}${diasAfetados.length > 5 ? "..." : ""})?`
+      )
+    ) {
       return;
     }
 
     setLimpandoAgDup(true);
+    let removidos = 0;
+    let falhas = 0;
+
     try {
-      for (const item of paraRemover) {
-        await deleteDoc(doc(db, "agendamentos", item.id));
+      for (let i = 0; i < paraRemover.length; i += 10) {
+        const lote = paraRemover.slice(i, i + 10);
+        const resultados = await Promise.allSettled(
+          lote.map((item) => deleteDoc(doc(db, "agendamentos", item.id)))
+        );
+        for (const r of resultados) {
+          if (r.status === "fulfilled") removidos++;
+          else falhas++;
+        }
       }
-      setFeedback(`Concluído: ${paraRemover.length} agendamento(s) duplicado(s) removido(s).`);
-    } catch (err) {
-      setFeedback(`Erro ao remover duplicados: ${err.message}`);
+      setFeedback(
+        `Concluído: ${removidos} duplicado(s) removido(s)${falhas ? ` • ${falhas} falha(s)` : ""}.`
+      );
     } finally {
       setLimpandoAgDup(false);
     }
@@ -1461,11 +1497,27 @@ function ViewAgenda({ clientes, atendentes }) {
 
       <div className="bg-white rounded-2xl border shadow-sm overflow-x-auto">
         <div className="px-4 py-3 border-b bg-slate-50 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <h3 className="text-sm font-bold text-slate-800">{formatarDiaSemanaDataBR(dataFiltro)}</h3>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <h3 className="text-sm font-bold text-slate-800 mr-1">{formatarDiaSemanaDataBR(dataFiltro)}</h3>
             {["dia", "semana", "mes"].map((m) => (
               <button key={m} type="button" onClick={() => setModoVisualizacao(m)} className={`px-2.5 py-1 rounded-md text-xs font-semibold ${modoVisualizacao === m ? "bg-teal-600 text-white" : "bg-white border"}`}>{m.toUpperCase()}</button>
             ))}
+            <button
+              type="button"
+              onClick={() => setDataFiltro((prev) => deslocarPeriodoIso(prev, "dia", -1))}
+              className="px-2.5 py-1 rounded-md text-xs font-bold bg-white border hover:bg-slate-100 inline-flex items-center gap-0.5"
+              title="Dia anterior"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" /> Dia
+            </button>
+            <button
+              type="button"
+              onClick={() => setDataFiltro((prev) => deslocarPeriodoIso(prev, "dia", 1))}
+              className="px-2.5 py-1 rounded-md text-xs font-bold bg-teal-600 text-white hover:bg-teal-700 inline-flex items-center gap-0.5"
+              title="Próximo dia"
+            >
+              Dia <ChevronRight className="w-3.5 h-3.5" />
+            </button>
           </div>
           <div className="flex items-center gap-2">
             <input value={buscaNomeAgenda} onChange={(e) => setBuscaNomeAgenda(e.target.value)} placeholder="Pesquisar nome..." className="border rounded-lg px-2.5 py-1 text-xs bg-white" />
