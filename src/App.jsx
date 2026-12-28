@@ -278,10 +278,22 @@ const formatarWhatsAppLink = (celular, mensagem = "") => {
   return `https://wa.me/${numero}${mensagem ? `?text=${encodeURIComponent(mensagem)}` : ""}`;
 };
 
+const whatsappWinRef = { current: null };
+
 const abrirWhatsAppMesmaAba = (e, url) => {
   if (!url) return;
   if (e) e.preventDefault();
-  window.open(url, WHATSAPP_WINDOW_NAME, "noopener,noreferrer");
+  try {
+    if (whatsappWinRef.current && !whatsappWinRef.current.closed) {
+      whatsappWinRef.current.location.href = url;
+      whatsappWinRef.current.focus();
+      return;
+    }
+  } catch {
+    // Em abas já redirecionadas para web.whatsapp.com, o navegador bloqueia location.href cross-origin
+  }
+  whatsappWinRef.current = window.open(url, WHATSAPP_WINDOW_NAME, "noopener,noreferrer");
+  whatsappWinRef.current?.focus?.();
 };
 
 const formatarEmailLink = (email, assunto = "", corpo = "") =>
@@ -652,49 +664,39 @@ function ContratoIntegralDocumento({
           )}
 
           {linkContrato && cliente?.celular && (
-            <a
-              href={formatarWhatsAppLink(
-                cliente.celular,
-                `Olá ${cliente.nome}! Segue o contrato completo da Befree Mamanguape para leitura na íntegra e assinatura:\n${linkContrato}`
-              )}
-              onClick={(e) =>
+            <button
+              type="button"
+              onClick={() =>
                 abrirWhatsAppMesmaAba(
-                  e,
+                  null,
                   formatarWhatsAppLink(
                     cliente.celular,
                     `Olá ${cliente.nome}! Segue o contrato completo da Befree Mamanguape para leitura na íntegra e assinatura:\n${linkContrato}`
                   )
                 )
               }
-              target={WHATSAPP_WINDOW_NAME}
-              rel="noreferrer"
               className="px-3.5 py-2 rounded-xl bg-sky-600 text-white text-xs font-semibold flex items-center gap-1.5"
             >
               <Send className="w-4 h-4" /> 1. Enviar p/ Assinar (WhatsApp)
-            </a>
+            </button>
           )}
 
           {contrato.assinaturaContrato && cliente?.celular && (
-            <a
-              href={formatarWhatsAppLink(
-                cliente.celular,
-                `Olá ${cliente.nome}! Contrato assinado:\n\n${textoAssinado}`
-              )}
-              onClick={(e) =>
+            <button
+              type="button"
+              onClick={() =>
                 abrirWhatsAppMesmaAba(
-                  e,
+                  null,
                   formatarWhatsAppLink(
                     cliente.celular,
                     `Olá ${cliente.nome}! Contrato assinado:\n\n${textoAssinado}`
                   )
                 )
               }
-              target={WHATSAPP_WINDOW_NAME}
-              rel="noreferrer"
               className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold flex items-center gap-1.5"
             >
               <MessageCircle className="w-4 h-4" /> 2. WhatsApp Assinado
-            </a>
+            </button>
           )}
 
           {contrato.assinaturaContrato && cliente?.email && (
@@ -3023,16 +3025,14 @@ function ViewAgenda({ clientes, atendentes }) {
           </span>
           <div className="flex gap-1 shrink-0 items-center">
             {zapLink ? (
-              <a
-                href={zapLink}
-                onClick={(e) => abrirWhatsAppMesmaAba(e, zapLink)}
-                target={WHATSAPP_WINDOW_NAME}
-                rel="noreferrer"
+              <button
+                type="button"
+                onClick={() => abrirWhatsAppMesmaAba(null, zapLink)}
                 className="p-0.5 bg-emerald-600 text-white rounded hover:bg-emerald-700"
                 title="Abrir WhatsApp da cliente"
               >
                 <MessageCircle className="w-3.5 h-3.5" />
-              </a>
+              </button>
             ) : (
               <span
                 className="p-0.5 bg-white/50 text-slate-400 rounded cursor-not-allowed"
@@ -3126,18 +3126,16 @@ function ViewAgenda({ clientes, atendentes }) {
                     )}
                   </div>
                   {zap && (
-                    <a
-                      href={zap}
-                      target={WHATSAPP_WINDOW_NAME}
-                      rel="noreferrer"
-                      onClick={(e) => {
-                        abrirWhatsAppMesmaAba(e, zap);
+                    <button
+                      type="button"
+                      onClick={() => {
+                        abrirWhatsAppMesmaAba(null, zap);
                         registrarEnvioMensagem(a, "doisDias");
                       }}
                       className="px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold shrink-0"
                     >
                       Confirmar
-                    </a>
+                    </button>
                   )}
                 </div>
               );
@@ -3173,18 +3171,16 @@ function ViewAgenda({ clientes, atendentes }) {
                     )}
                   </div>
                   {zap && (
-                    <a
-                      href={zap}
-                      target={WHATSAPP_WINDOW_NAME}
-                      rel="noreferrer"
-                      onClick={(e) => {
-                        abrirWhatsAppMesmaAba(e, zap);
+                    <button
+                      type="button"
+                      onClick={() => {
+                        abrirWhatsAppMesmaAba(null, zap);
                         registrarEnvioMensagem(a, "umDia");
                       }}
                       className="px-2.5 py-1 rounded bg-amber-600 text-white font-semibold shrink-0"
                     >
                       Cobrar
-                    </a>
+                    </button>
                   )}
                 </div>
               );
@@ -3220,18 +3216,16 @@ function ViewAgenda({ clientes, atendentes }) {
                     )}
                   </div>
                   {zap && (
-                    <a
-                      href={zap}
-                      target={WHATSAPP_WINDOW_NAME}
-                      rel="noreferrer"
-                      onClick={(e) => {
-                        abrirWhatsAppMesmaAba(e, zap);
+                    <button
+                      type="button"
+                      onClick={() => {
+                        abrirWhatsAppMesmaAba(null, zap);
                         registrarEnvioMensagem(a, "noDia");
                       }}
                       className="px-2.5 py-1 rounded bg-teal-600 text-white font-semibold shrink-0"
                     >
                       Avisar
-                    </a>
+                    </button>
                   )}
                 </div>
               );
@@ -5037,15 +5031,13 @@ function ViewRelatorios({ clientes }) {
                         </td>
                         <td className="p-2.5 text-right">
                           {zapLink ? (
-                            <a
-                              href={zapLink}
-                              target={WHATSAPP_WINDOW_NAME}
-                              rel="noreferrer"
-                              onClick={(e) => abrirWhatsAppMesmaAba(e, zapLink)}
+                            <button
+                              type="button"
+                              onClick={() => abrirWhatsAppMesmaAba(null, zapLink)}
                               className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold hover:bg-emerald-700"
                             >
                               <MessageCircle className="w-3.5 h-3.5" /> Chamar
-                            </a>
+                            </button>
                           ) : (
                             <span className="text-slate-400">Sem celular</span>
                           )}
