@@ -278,13 +278,23 @@ const formatarEmailLink = (email, assunto = "", corpo = "") =>
   email ? `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(corpo)}` : null;
 const formatarBRL = (val) => Number(val || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const isPlanoExpirado = (validadeAte) => Boolean(validadeAte) && validadeAte < new Date().toISOString().split("T")[0];
+const normalizarDataIso = (valor) => {
+  if (!valor) return "";
+  const str = String(valor).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(0, 10);
+  const br = str.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (br) return `${br[3]}-${br[2]}-${br[1]}`;
+  return "";
+};
 const formatarDataBR = (iso) => {
-  if (!iso) return "-";
-  const p = iso.split("-");
+  const norm = normalizarDataIso(iso) || iso;
+  if (!norm) return "-";
+  const p = norm.split("-");
   return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso;
 };
 const parseIsoLocal = (iso) => {
-  const [y, m, d] = (iso || "").split("-").map(Number);
+  const norm = normalizarDataIso(iso) || iso;
+  const [y, m, d] = (norm || "").split("-").map(Number);
   return new Date(y || 2026, (m || 1) - 1, d || 1);
 };
 const formatarDiaSemanaDataBR = (iso) => {
@@ -331,15 +341,15 @@ const obterIntervaloMesAnterior = () => {
   return { inicio: toIsoLocal(inicio), fim: toIsoLocal(fim) };
 };
 const dataNoIntervalo = (dataIso, inicio, fim) => {
-  if (!dataIso) return false;
-  const d = String(dataIso).slice(0, 10);
+  const d = normalizarDataIso(dataIso);
+  if (!d) return false;
   if (inicio && d < inicio) return false;
   if (fim && d > fim) return false;
   return true;
 };
 const timestampParaIso = (ts) => {
   if (!ts) return "";
-  if (typeof ts === "string") return ts.slice(0, 10);
+  if (typeof ts === "string") return normalizarDataIso(ts);
   if (typeof ts?.toDate === "function") return toIsoLocal(ts.toDate());
   if (ts?.seconds) return toIsoLocal(new Date(ts.seconds * 1000));
   return "";
@@ -2084,6 +2094,7 @@ function ViewAgenda({ clientes, atendentes }) {
   const [areasBaixaLista, setAreasBaixaLista] = useState([]);
   const [pacoteBaixaId, setPacoteBaixaId] = useState("");
   const [salvandoBaixa, setSalvandoBaixa] = useState(false);
+  const [erroBaixa, setErroBaixa] = useState("");
 
   const criarLinhaArea = (nomeArea = "", energia = "", pulsos = "", sessoesAbater = 1) => ({
     id: `area-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -2249,6 +2260,7 @@ function ViewAgenda({ clientes, atendentes }) {
     const tecnicaAg = opcoesTecnicas.includes(tecNorm)
       ? tecNorm
       : tecnicaPadraoPorSala(ag.sala);
+    setErroBaixa("");
     setPacoteBaixaId(ativoCli?.id || docCli?.pacoteAtivoId || "pct-principal");
     setBaixaAgendamento(ag);
     setFototipo("III");
@@ -2261,6 +2273,16 @@ function ViewAgenda({ clientes, atendentes }) {
   const confirmarBaixaSessao = async (e) => {
     e.preventDefault();
     if (!baixaAgendamento) return;
+
+    const linhasIncompletas = areasBaixaLista.some(
+      (item) => !(item.energia || "").trim() || !(Number(item.pulsos) > 0)
+    );
+    if (linhasIncompletas) {
+      setErroBaixa("Preencha Pulsos (> 0) e Energia em todas as áreas para encerrar a sessão.");
+      return;
+    }
+
+    setErroBaixa("");
     setSalvandoBaixa(true);
     try {
       const linhasValidas = areasBaixaLista.map((item) => ({
@@ -3084,6 +3106,12 @@ function ViewAgenda({ clientes, atendentes }) {
               </button>
             </div>
 
+            {erroBaixa && (
+              <div className="bg-rose-50 border border-rose-300 text-rose-800 rounded-xl px-3.5 py-2.5 text-xs font-semibold">
+                {erroBaixa}
+              </div>
+            )}
+
             <div className="border rounded-xl p-3 bg-teal-50/50 border-teal-200 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-bold text-teal-950">Pacotes da cliente</span>
@@ -3203,29 +3231,33 @@ function ViewAgenda({ clientes, atendentes }) {
                     />
                   </div>
                   <div className="sm:col-span-3 space-y-1">
-                    <label className="font-semibold text-slate-600">Energia</label>
+                    <label className="font-semibold text-slate-600">Energia *</label>
                     <input
+                      required
                       value={item.energia}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        setErroBaixa("");
                         setAreasBaixaLista((prev) =>
                           prev.map((x) => (x.id === item.id ? { ...x, energia: e.target.value } : x))
-                        )
-                      }
+                        );
+                      }}
                       placeholder="Ex.: 14 J/cm²"
                       className="w-full border rounded-lg px-2.5 py-1.5 bg-white"
                     />
                   </div>
                   <div className="sm:col-span-2 space-y-1">
-                    <label className="font-semibold text-slate-600">Pulsos</label>
+                    <label className="font-semibold text-slate-600">Pulsos *</label>
                     <input
                       type="number"
-                      min="0"
+                      min="1"
+                      required
                       value={item.pulsos}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        setErroBaixa("");
                         setAreasBaixaLista((prev) =>
                           prev.map((x) => (x.id === item.id ? { ...x, pulsos: e.target.value } : x))
-                        )
-                      }
+                        );
+                      }}
                       placeholder="0"
                       className="w-full border rounded-lg px-2.5 py-1.5 bg-white"
                     />
@@ -3322,7 +3354,6 @@ function ViewRelatorios({ clientes }) {
   const [dataInicio, setDataInicio] = useState(mesAtualIntervalo.inicio);
   const [dataFim, setDataFim] = useState(mesAtualIntervalo.fim);
   const [presetPeriodo, setPresetPeriodo] = useState("mes_atual");
-  const [buscaAtivos, setBuscaAtivos] = useState("");
   const [buscaSessoes, setBuscaSessoes] = useState("");
   const [buscaPorCliente, setBuscaPorCliente] = useState("");
   const [notas, setNotas] = useState({});
@@ -3391,46 +3422,17 @@ function ViewRelatorios({ clientes }) {
   const sessoesAdicionadasDoPeriodo = useMemo(
     () =>
       acrescimosMes
-        .filter((r) => dataNoIntervalo(r.data, dataInicio, dataFim))
+        .filter((r) => {
+          const dataRef = r.data || (r.mes ? `${r.mes}-01` : "");
+          return dataNoIntervalo(dataRef, dataInicio, dataFim);
+        })
         .sort((a, b) => (a.clienteNome || "").localeCompare(b.clienteNome || "", "pt-BR")),
     [acrescimosMes, dataInicio, dataFim]
   );
 
-  const planosAtivos = useMemo(() => {
-    const termo = normalizarTexto(buscaAtivos);
-    const itens = [];
-    for (const c of clientes) {
-      const listaPacotes = obterPacotesCliente(c);
-      for (const pct of listaPacotes) {
-        const ct = pct.contrato || {};
-        const compradas = Number(ct.numSessoes) || 0;
-        const realizadas = Array.isArray(pct.sessoesRealizadas) ? pct.sessoesRealizadas.length : 0;
-        const restantes = Math.max(0, compradas - realizadas);
-        const validadeAte = ct.validadeAte || "";
-        const dataRef = ct.dataContrato || pct.criadoEm || "";
-        if (compradas > 0 && restantes > 0 && !isPlanoExpirado(validadeAte)) {
-          if (dataRef && !dataNoIntervalo(dataRef, dataInicio, dataFim)) continue;
-          const nome = c.nome || "";
-          if (!termo || normalizarTexto(nome).includes(termo)) {
-            itens.push({
-              chave: `${c.id}-${pct.id}`,
-              id: c.id,
-              nome,
-              plano: pct.nome || ct.plano || "Pacote",
-              compradas,
-              realizadas,
-              restantes,
-              validadeAte,
-            });
-          }
-        }
-      }
-    }
-    return itens.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-  }, [clientes, buscaAtivos, dataInicio, dataFim]);
-
   const relatorioAreasPulsos = useMemo(() => {
     const termo = normalizarTexto(buscaSessoes);
+    const temFiltroDatas = Boolean(dataInicio || dataFim);
     const itens = [];
     for (const c of clientes) {
       const pacotesCli = obterPacotesCliente(c);
@@ -3444,19 +3446,22 @@ function ViewRelatorios({ clientes }) {
         const chaveUnica = s.id || `${s.data}-${s.regiao}-${s.pulsos}-${s.profissional}`;
         if (sessoesVistas.has(chaveUnica)) continue;
         sessoesVistas.add(chaveUnica);
-        if (!dataNoIntervalo(s.data, dataInicio, dataFim)) continue;
         const regiao = s.regiao || "Área";
         const profissional = s.profissional || "-";
         const nomeCliente = c.nome || "";
-        if (
-          termo &&
-          !normalizarTexto(`${nomeCliente} ${regiao} ${profissional}`).includes(termo)
-        ) {
+        const bateTexto =
+          !termo || normalizarTexto(`${nomeCliente} ${regiao} ${profissional}`).includes(termo);
+        if (!bateTexto) continue;
+        const dataSessao = normalizarDataIso(s.data);
+        if (temFiltroDatas && !termo && !dataNoIntervalo(dataSessao, dataInicio, dataFim)) {
+          continue;
+        }
+        if (temFiltroDatas && termo && dataSessao && !dataNoIntervalo(dataSessao, dataInicio, dataFim)) {
           continue;
         }
         itens.push({
           chave: `${c.id}-${chaveUnica}`,
-          data: s.data || "",
+          data: dataSessao || s.data || "",
           clienteNome: nomeCliente,
           regiao,
           pulsos: Number(s.pulsos) || 0,
@@ -3483,7 +3488,7 @@ function ViewRelatorios({ clientes }) {
 
     const itens = [];
     for (const v of vendasContratos) {
-      const dataVenda = v.contrato?.dataContrato || timestampParaIso(v.criadoEm);
+      const dataVenda = normalizarDataIso(v.contrato?.dataContrato) || timestampParaIso(v.criadoEm);
       if (!dataNoIntervalo(dataVenda, dataInicio, dataFim)) continue;
       const cpfDig = soDigitos(v.cpf || v.contrato?.cpf);
       const naoEstaNaBase =
@@ -3506,6 +3511,28 @@ function ViewRelatorios({ clientes }) {
         situacao: naoEstaNaBase ? "Não está na base" : "Cliente novo",
       });
     }
+
+    if (itens.length === 0) {
+      for (const c of clientes) {
+        const ct = c.contrato || {};
+        const dataCompra = normalizarDataIso(ct.dataContrato);
+        if (!ct.clienteNovo || !dataNoIntervalo(dataCompra, dataInicio, dataFim)) continue;
+        itens.push({
+          id: `cli-${c.id}`,
+          data: dataCompra,
+          nome: c.nome || "-",
+          cpf: c.cpf || "-",
+          plano: ct.plano || "Pacote",
+          valor: Math.max(
+            0,
+            (Number(ct.numSessoes) || 0) * (Number(ct.valorUnitario) || 0) -
+              (Number(ct.desconto) || 0)
+          ),
+          situacao: "Cliente novo",
+        });
+      }
+    }
+
     return itens.sort((a, b) => (b.data || "").localeCompare(a.data || ""));
   }, [vendasContratos, clientes, dataInicio, dataFim]);
 
@@ -3530,15 +3557,13 @@ function ViewRelatorios({ clientes }) {
 
       for (const pct of pacotesCli) {
         const ct = pct.contrato || {};
-        const dataCompra = ct.dataContrato || pct.criadoEm || "";
+        const dataCompra = normalizarDataIso(ct.dataContrato || pct.criadoEm);
         const sessoesTodas = Array.isArray(pct.sessoesRealizadas) ? pct.sessoesRealizadas : [];
 
-        const sessoesNoPeriodo = termo
-          ? sessoesTodas
-          : sessoesTodas.filter((s) => dataNoIntervalo(s?.data, dataInicio, dataFim));
-        const compraNoPeriodo = termo
-          ? true
-          : dataNoIntervalo(dataCompra, dataInicio, dataFim);
+        const sessoesNoPeriodo = sessoesTodas.filter((s) =>
+          dataNoIntervalo(s?.data, dataInicio, dataFim)
+        );
+        const compraNoPeriodo = dataNoIntervalo(dataCompra, dataInicio, dataFim);
 
         if (!compraNoPeriodo && sessoesNoPeriodo.length === 0) continue;
 
@@ -3564,7 +3589,7 @@ function ViewRelatorios({ clientes }) {
           valorTotal,
           numeroNF: ct.numeroNF || "",
           sessoes: [...sessoesNoPeriodo].sort((a, b) =>
-            (b?.data || "").localeCompare(a?.data || "")
+            (normalizarDataIso(b?.data) || "").localeCompare(normalizarDataIso(a?.data) || "")
           ),
         });
       }
@@ -3645,14 +3670,6 @@ function ViewRelatorios({ clientes }) {
           Vendas (NF) ({vendasDoPeriodo.length})
         </button>
         <button
-          onClick={() => setSubAba("ativos")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold ${
-            subAba === "ativos" ? "bg-teal-600 text-white" : "bg-white border"
-          }`}
-        >
-          Planos Ativos ({planosAtivos.length})
-        </button>
-        <button
           onClick={() => setSubAba("adicionadas")}
           className={`px-4 py-2 rounded-xl text-xs font-bold ${
             subAba === "adicionadas" ? "bg-purple-700 text-white" : "bg-white border"
@@ -3682,7 +3699,7 @@ function ViewRelatorios({ clientes }) {
             subAba === "por_cliente" ? "bg-indigo-700 text-white" : "bg-white border"
           }`}
         >
-          Por Cliente ({relatorioPorCliente.length})
+          Clientes ({relatorioPorCliente.length})
         </button>
       </div>
 
@@ -3738,52 +3755,6 @@ function ViewRelatorios({ clientes }) {
         </div>
       )}
 
-      {subAba === "ativos" && (
-        <div className="space-y-3">
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-            <input
-              value={buscaAtivos}
-              onChange={(e) => setBuscaAtivos(e.target.value)}
-              placeholder="Filtrar planos ativos por nome..."
-              className="w-full bg-white border rounded-xl pl-9 pr-3 py-2 text-xs"
-            />
-          </div>
-          <div className="bg-white rounded-xl border overflow-x-auto">
-            <table className="w-full text-xs text-left">
-              <thead>
-                <tr className="bg-slate-100 border-b">
-                  <th className="p-2.5">Cliente</th>
-                  <th className="p-2.5">Plano</th>
-                  <th className="p-2.5">Sessões</th>
-                  <th className="p-2.5">Validade</th>
-                </tr>
-              </thead>
-              <tbody>
-                {planosAtivos.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="p-4 text-center text-slate-500">
-                      Nenhum plano ativo encontrado para o período selecionado.
-                    </td>
-                  </tr>
-                ) : (
-                  planosAtivos.map((p) => (
-                    <tr key={p.chave} className="border-b">
-                      <td className="p-2.5 font-semibold">{p.nome}</td>
-                      <td className="p-2.5">{p.plano}</td>
-                      <td className="p-2.5">
-                        {p.realizadas}/{p.compradas} ({p.restantes} rest.)
-                      </td>
-                      <td className="p-2.5">{formatarDataBR(p.validadeAte)}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
       {subAba === "adicionadas" && (
         <div className="bg-white rounded-xl border overflow-x-auto">
           <table className="w-full text-xs text-left">
@@ -3806,7 +3777,7 @@ function ViewRelatorios({ clientes }) {
               ) : (
                 sessoesAdicionadasDoPeriodo.map((r) => (
                   <tr key={r.id} className="border-b">
-                    <td className="p-2.5">{formatarDataBR(r.data)}</td>
+                    <td className="p-2.5">{formatarDataBR(r.data || r.mes)}</td>
                     <td className="p-2.5 font-semibold">{r.clienteNome}</td>
                     <td className="p-2.5">{r.area}</td>
                     <td className="p-2.5 font-bold text-purple-800">+{r.sessoesAdicionadas}</td>
@@ -3827,7 +3798,7 @@ function ViewRelatorios({ clientes }) {
               <input
                 value={buscaSessoes}
                 onChange={(e) => setBuscaSessoes(e.target.value)}
-                placeholder="Filtrar por cliente, área ou atendente..."
+                placeholder="Filtrar por nome, área ou atendente (e/ou datas)..."
                 className="w-full bg-white border rounded-xl pl-9 pr-3 py-2 text-xs"
               />
             </div>
@@ -3854,7 +3825,7 @@ function ViewRelatorios({ clientes }) {
                 {relatorioAreasPulsos.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="p-4 text-center text-slate-500">
-                      Nenhuma área/sessão registada neste período.
+                      Nenhuma área/sessão registada para os filtros selecionados.
                     </td>
                   </tr>
                 ) : (
@@ -3934,7 +3905,7 @@ function ViewRelatorios({ clientes }) {
             <input
               value={buscaPorCliente}
               onChange={(e) => setBuscaPorCliente(e.target.value)}
-              placeholder="Consultar por nome da cliente, CPF ou celular (ao digitar, mostra todo o histórico dela)..."
+              placeholder="Filtrar por nome da cliente, CPF ou celular (combina com o intervalo de datas)..."
               className="w-full bg-white border rounded-xl pl-9 pr-3 py-2 text-xs"
             />
           </div>
@@ -3984,7 +3955,7 @@ function ViewRelatorios({ clientes }) {
 
                         {pct.sessoes.length === 0 ? (
                           <p className="p-3 text-[11px] text-slate-500">
-                            Nenhuma sessão realizada registada neste pacote para o filtro atual.
+                            Nenhuma sessão realizada registada neste pacote no período selecionado.
                           </p>
                         ) : (
                           <div className="overflow-x-auto">
