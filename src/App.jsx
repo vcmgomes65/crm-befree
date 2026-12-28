@@ -210,6 +210,14 @@ const CLAUSULAS_CONTRATO = [
 const soDigitos = (str) => (str || "").replace(/\D/g, "");
 const normalizarTexto = (txt = "") =>
   txt.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").toLowerCase().trim();
+const deduplicarAgendamentosPorId = (lista = []) => {
+  const mapa = new Map();
+  for (const item of lista) {
+    if (!item?.id) continue;
+    mapa.set(item.id, item);
+  }
+  return Array.from(mapa.values());
+};
 
 const criarContratoVazio = () => ({
   plano: "", validadeAte: "", servicos: "", numSessoes: 0, valorUnitario: 0,
@@ -1250,7 +1258,27 @@ function ViewAgenda({ clientes, atendentes }) {
     area: nomeArea, energia, pulsos, sessoesAbater: Math.max(1, Number(sessoesAbater) || 1),
   });
 
-  useEffect(() => onSnapshot(query(collection(db, "agendamentos"), orderBy("data", "asc")), (s) => setAgendamentos(s.docs.map((d) => ({ id: d.id, ...d.data() })))), []);
+  const deletandoIdsRef = useRef(new Set());
+
+useEffect(() => {
+  const q = query(collection(db, "agendamentos"), orderBy("data", "asc"));
+  const unsub = onSnapshot(q, (s) => {
+    const docs = s.docs.map((d) => ({ id: d.id, ...d.data() }));
+    setAgendamentos(deduplicarAgendamentosPorId(docs));
+  });
+  return () => unsub();
+}, []);
+
+const excluirAgendamentoUnico = async (ag) => {
+  if (!ag?.id || deletandoIdsRef.current.has(ag.id)) return;
+  deletandoIdsRef.current.add(ag.id);
+  try {
+    await deleteDoc(doc(db, "agendamentos", ag.id));
+    setAgendamentos((prev) => prev.filter((item) => item.id !== ag.id));
+  } finally {
+    deletandoIdsRef.current.delete(ag.id);
+  }
+};
 
   const toggleAreaAgenda = (nomeArea) => setAreasSelecionadas((prev) => (prev.includes(nomeArea) ? prev.filter((x) => x !== nomeArea) : [...prev, nomeArea]));
   const montarRegiaoFinal = () => {
@@ -1429,9 +1457,9 @@ function ViewAgenda({ clientes, atendentes }) {
           <div className="flex gap-1 shrink-0">
             {zapLink && <button type="button" onClick={() => abrirWhatsAppMesmaAba(null, zapLink)} className="p-0.5 bg-emerald-600 text-white rounded"><MessageCircle className="w-3.5 h-3.5" /></button>}
             <button type="button" onClick={() => iniciarEdicaoAgendamento(a)} className="p-0.5 bg-white/80 rounded"><Edit3 className="w-3.5 h-3.5" /></button>
-            <button type="button" onClick={() => deleteDoc(doc(db, "agendamentos", a.id))} className="p-0.5 bg-white/80 rounded text-rose-700"><Trash2 className="w-3.5 h-3.5" /></button>
+<button type="button" onClick={(e) => { e.stopPropagation(); excluirAgendamentoUnico(a); }} className="p-0.5 bg-white/80 rounded text-rose-700"><Trash2 className="w-3.5 h-3.5" /></button>
+          </div>  
           </div>
-        </div>
         <p className="truncate"><strong>Áreas:</strong> {a.regiao}</p>
         <select
           translate="no" value={a.status || "Agendado"}
