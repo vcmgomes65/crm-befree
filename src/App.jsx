@@ -11,6 +11,7 @@ import {
   collection,
   addDoc,
   updateDoc,
+  setDoc,
   deleteDoc,
   doc,
   getDoc,
@@ -1480,7 +1481,8 @@ function ViewMaquinas({ registrosMaquinas = [] }) {
   );
 }
 
-function ViewAdmin({ clientes = [], pacotes = [], atendentes = [] }) {
+function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], userEmail = "" }) {
+  const hoje = toIsoLocal(new Date());
   const [sub, setSub] = useState("atendentes");
   const [nomeAt, setNomeAt] = useState("");
   const [nomePac, setNomePac] = useState("");
@@ -1492,10 +1494,222 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [] }) {
   const [feedback, setFeedback] = useState("");
   const inputCsvRef = useRef(null);
   const inputPacRef = useRef(null);
+  const inputPagSeguroRef = useRef(null);
+
+  // PagSeguro (dentro da aba Admin)
+  const [pagResumo, setPagResumo] = useState({ saldo: "", vendasAReceber: "" });
+  const [salvandoResumoPag, setSalvandoResumoPag] = useState(false);
+  const [lancamentosPag, setLancamentosPag] = useState([]);
+  const [pagData, setPagData] = useState(hoje);
+  const [pagTipo, setPagTipo] = useState("Saldo Inicial");
+  const [pagDescricao, setPagDescricao] = useState("");
+  const [pagBruto, setPagBruto] = useState("");
+  const [pagTaxa, setPagTaxa] = useState("0");
+  const [pagLiquido, setPagLiquido] = useState("");
+  const [filtroPag, setFiltroPag] = useState("");
 
   const listaClientes = Array.isArray(clientes) ? clientes : [];
   const listaPacotes = Array.isArray(pacotes) ? pacotes : [];
   const listaAtendentes = Array.isArray(atendentes) ? atendentes : [];
+
+  useEffect(() => {
+    const unsubResumo = onSnapshot(doc(db, "pagseguro_resumo", "mamanguape"), (snap) => {
+      if (snap.exists()) {
+        const d = snap.data();
+        setPagResumo({
+          saldo: d.saldo !== undefined && d.saldo !== null ? String(d.saldo) : "",
+          vendasAReceber:
+            d.vendasAReceber !== undefined && d.vendasAReceber !== null
+              ? String(d.vendasAReceber)
+              : "",
+        });
+      }
+    });
+    const unsubLanc = onSnapshot(
+      query(collection(db, "pagseguro_lancamentos"), orderBy("criadoEm", "desc")),
+      (s) => setLancamentosPag(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+    );
+    return () => {
+      unsubResumo();
+      unsubLanc();
+    };
+  }, []);
+
+  const parseNumeroBR = (val) => {
+    if (typeof val === "number") return Number.isFinite(val) ? val : 0;
+    const limpo = String(val || "")
+      .replace(/R\$/gi, "")
+      .replace(/\s+/g, "")
+      .trim();
+    if (!limpo) return 0;
+    if (limpo.includes(",") && limpo.includes(".")) {
+      return Number(limpo.replace(/\./g, "").replace(",", ".")) || 0;
+    }
+    return Number(limpo.replace(",", ".")) || 0;
+  };
+
+  const totaisPagSeguro = useMemo(() => {
+    let saldoInicial = 0;
+    let brutoTotal = 0;
+    let taxaTotal = 0;
+    let liquidoTotal = 0;
+    let saidasTotal = 0;
+
+    for (const item of lancamentosPag) {
+      if (item.anulado) continue;
+      const tipo = item.tipo || "Venda";
+      const bruto = Number(item.valorBruto) || 0;
+      const taxa = Number(item.taxa) || 0;
+      const liquido =
+        item.valorLiquido !== undefined && item.valorLiquido !== null
+          ? Number(item.valorLiquido) || 0
+          : bruto - taxa;
+
+      if (tipo === "Saldo Inicial") {
+        saldoInicial += liquido || bruto;
+      } else if (tipo === "Saída") {
+        saidasTotal += Math.abs(liquido || bruto);
+      } else {
+        brutoTotal += bruto;
+        taxaTotal += taxa;
+        liquidoTotal += liquido;
+      }
+    }
+
+    const saldoCalculado = saldoInicial + liquidoTotal - saidasTotal;
+    return {
+      saldoInicial,
+      brutoTotal,
+      taxaTotal,
+      liquidoTotal,
+      saidasTotal,
+      saldoCalculado,
+    };
+  }, [lancamentosPag]);
+
+  const lancamentosPagFiltrados = useMemo(() => {
+    const termo = normalizarTexto(filtroPag);
+    return lancamentosPag.filter((item) => {
+      if (!termo) return true;
+      return normalizarTexto(
+        `${item.data || ""} ${item.tipo || ""} ${item.descricao || ""}`
+      ).includes(termo);
+    });
+  }, [lancamentosPag, filtroPag]);
+
+  const salvarResumoPagSeguro = async (e) => {
+    e.preventDefault();
+    setSalvandoResumoPag(true);
+    try {
+      await setDoc(
+        doc(db, "pagseguro_resumo", "mamanguape"),
+        {
+          saldo: parseNumeroBR(pagResumo.saldo),
+          vendasAReceber: parseNumeroBR(pagResumo.vendasAReceber),
+          atualizadoPor: userEmail || EMAIL_ADMIN,
+          atualizadoEm: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      setFeedback("Resumo do PagSeguro (Saldo e Vendas a Receber) salvo.");
+    } finally {
+      setSalvandoResumoPag(false);
+    }
+  };
+
+  const lancarPagSeguro = async (e) => {
+    e.preventDefault();
+    const brutoNum = parseNumeroBR(pagBruto);
+    const taxaNum = pagTipo === "Venda" ? parseNumeroBR(pagTaxa) : 0;
+    const liquidoNum =
+      pagTipo === "Saída"
+        ? -Math.abs(parseNumeroBR(pagLiquido || pagBruto))
+        : pagLiquido !== ""
+        ? parseNumeroBR(pagLiquido)
+        : brutoNum - taxaNum;
+
+    await addDoc(collection(db, "pagseguro_lancamentos"), {
+      data: pagData || hoje,
+      tipo: pagTipo,
+      descricao: pagDescricao.trim() || pagTipo,
+      valorBruto: pagTipo === "Saída" ? -Math.abs(brutoNum) : brutoNum,
+      taxa: taxaNum,
+      valorLiquido: liquidoNum,
+      anulado: false,
+      criadoPor: userEmail || EMAIL_ADMIN,
+      criadoEm: serverTimestamp(),
+    });
+    setPagDescricao("");
+    setPagBruto("");
+    setPagTaxa("0");
+    setPagLiquido("");
+    setFeedback(`Lançamento (${pagTipo}) registrado no PagSeguro.`);
+  };
+
+  const importarCSVpagSeguro = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const texto = await file.text();
+    const linhas = texto.split(/\r?\n/).filter((l) => l.trim());
+    if (linhas.length < 2) {
+      setFeedback("CSV do PagSeguro vazio ou sem linhas de dados.");
+      e.target.value = "";
+      return;
+    }
+
+    const sep = linhas[0].includes(";") ? ";" : ",";
+    const cabecalho = linhas[0]
+      .split(new RegExp(`${sep}(?=(?:[^"]*"[^"]*")*[^"]*$)`, "g"))
+      .map((h) => normalizarTexto(h.replace(/^"|"$/g, "")));
+
+    const idxData = cabecalho.findIndex((c) => c.includes("data"));
+    const idxTipo = cabecalho.findIndex(
+      (c) => c.includes("tipo") || c.includes("transacao") || c.includes("descricao")
+    );
+    const idxBruto = cabecalho.findIndex((c) => c.includes("bruto") || c.includes("valor"));
+    const idxTaxa = cabecalho.findIndex((c) => c.includes("taxa") || c.includes("tarifa"));
+    const idxLiquido = cabecalho.findIndex((c) => c.includes("liquido") || c.includes("liq"));
+
+    let importados = 0;
+    for (let i = 1; i < linhas.length; i++) {
+      const cols = linhas[i]
+        .split(new RegExp(`${sep}(?=(?:[^"]*"[^"]*")*[^"]*$)`, "g"))
+        .map((v) => v.replace(/^"|"$/g, "").trim());
+
+      const dataRaw = cols[idxData >= 0 ? idxData : 0] || hoje;
+      const dataIso = normalizarDataIso(dataRaw) || hoje;
+      const tipoRaw = cols[idxTipo >= 0 ? idxTipo : 1] || "Venda";
+      const bruto = parseNumeroBR(cols[idxBruto >= 0 ? idxBruto : 2]);
+      const taxa = Math.abs(parseNumeroBR(cols[idxTaxa >= 0 ? idxTaxa : 3]));
+      const liquido =
+        idxLiquido >= 0 && cols[idxLiquido] !== ""
+          ? parseNumeroBR(cols[idxLiquido])
+          : bruto - taxa;
+
+      const ehSaida =
+        normalizarTexto(tipoRaw).includes("saque") ||
+        normalizarTexto(tipoRaw).includes("transfer") ||
+        normalizarTexto(tipoRaw).includes("saida") ||
+        liquido < 0;
+
+      await addDoc(collection(db, "pagseguro_lancamentos"), {
+        data: dataIso,
+        tipo: ehSaida ? "Saída" : "Venda",
+        descricao: tipoRaw,
+        valorBruto: bruto,
+        taxa,
+        valorLiquido: liquido,
+        origem: "CSV",
+        anulado: false,
+        criadoPor: userEmail || EMAIL_ADMIN,
+        criadoEm: serverTimestamp(),
+      });
+      importados++;
+    }
+
+    setFeedback(`Relatório PagSeguro importado: ${importados} transação(ões).`);
+    e.target.value = "";
+  };
 
   const calcularSessoesAbertas = (c) => {
     const compradas = Number(c?.contrato?.numSessoes) || 0;
@@ -1755,6 +1969,7 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [] }) {
             ["importar_csv", "Importar CSV"],
             ["importar_pacotes", "Importar Pacotes"],
             ["pacotes", "Pacotes"],
+            ["pagseguro", "PagSeguro"],
           ].map(([id, label]) => (
             <button
               key={id}
@@ -1980,6 +2195,304 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [] }) {
                 </button>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {sub === "pagseguro" && (
+        <div className="space-y-4 text-xs">
+          <form
+            onSubmit={salvarResumoPagSeguro}
+            className="bg-white rounded-2xl border p-4 space-y-3 shadow-sm"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-teal-800">PagSeguro • Resumo Manual</h2>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  ref={inputPagSeguroRef}
+                  type="file"
+                  accept=".csv"
+                  className="hidden"
+                  onChange={importarCSVpagSeguro}
+                />
+                <button
+                  type="button"
+                  onClick={() => inputPagSeguroRef.current?.click()}
+                  className="px-3.5 py-2 rounded-xl bg-indigo-600 text-white font-bold"
+                >
+                  Importar Relatório CSV
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-600">Saldo (R$)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={pagResumo.saldo}
+                  onChange={(e) => setPagResumo((p) => ({ ...p, saldo: e.target.value }))}
+                  placeholder="0,00"
+                  className="w-full border rounded-lg px-3 py-2 font-bold text-teal-900 bg-teal-50/40"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-600">Vendas a Receber (R$)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={pagResumo.vendasAReceber}
+                  onChange={(e) =>
+                    setPagResumo((p) => ({ ...p, vendasAReceber: e.target.value }))
+                  }
+                  placeholder="0,00"
+                  className="w-full border rounded-lg px-3 py-2 font-bold text-sky-900 bg-sky-50/40"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={salvandoResumoPag}
+                className="px-4 py-2 rounded-xl bg-teal-600 text-white font-bold"
+              >
+                {salvandoResumoPag ? "Salvando..." : "Salvar Saldo e Vendas a Receber"}
+              </button>
+            </div>
+
+            {(() => {
+              const saldoInfo = parseNumeroBR(pagResumo.saldo);
+              const vendasReceberInfo = parseNumeroBR(pagResumo.vendasAReceber);
+              const totalInformado = saldoInfo + vendasReceberInfo;
+              const saldoRelatorios = totaisPagSeguro.saldoCalculado;
+              const diferenca = totalInformado - saldoRelatorios;
+              const bateu = Math.abs(diferenca) < 0.01;
+
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t">
+                  <div className="bg-slate-50 border rounded-xl p-3">
+                    <p className="text-slate-600 font-semibold">
+                      Total (Saldo + Vendas a Receber)
+                    </p>
+                    <p className="text-sm font-bold text-slate-900">
+                      {formatarBRL(totalInformado)}
+                    </p>
+                  </div>
+
+                  <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3">
+                    <p className="text-indigo-800 font-semibold">
+                      Saldo dos Relatórios (Inicial + Líq. − Saídas)
+                    </p>
+                    <p className="text-sm font-bold text-indigo-950">
+                      {formatarBRL(saldoRelatorios)}
+                    </p>
+                  </div>
+
+                  <div
+                    className={`border rounded-xl p-3 ${
+                      bateu
+                        ? "bg-emerald-50 border-emerald-300 text-emerald-950"
+                        : "bg-rose-50 border-rose-300 text-rose-950"
+                    }`}
+                  >
+                    <p className="font-semibold">
+                      {bateu ? "Conciliação: Bateu ✓" : "Diferença (a conferir)"}
+                    </p>
+                    <p className="text-sm font-bold">
+                      {bateu ? formatarBRL(0) : formatarBRL(diferenca)}
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
+          </form>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <div className="bg-white border rounded-xl p-3">
+              <p className="text-slate-500">Saldo Inicial</p>
+              <p className="font-bold text-slate-900">{formatarBRL(totaisPagSeguro.saldoInicial)}</p>
+            </div>
+            <div className="bg-white border rounded-xl p-3">
+              <p className="text-slate-500">Valor Bruto</p>
+              <p className="font-bold text-slate-900">{formatarBRL(totaisPagSeguro.brutoTotal)}</p>
+            </div>
+            <div className="bg-white border rounded-xl p-3">
+              <p className="text-slate-500">Taxas</p>
+              <p className="font-bold text-amber-800">{formatarBRL(totaisPagSeguro.taxaTotal)}</p>
+            </div>
+            <div className="bg-white border rounded-xl p-3">
+              <p className="text-slate-500">Valor Líquido</p>
+              <p className="font-bold text-emerald-800">{formatarBRL(totaisPagSeguro.liquidoTotal)}</p>
+            </div>
+            <div className="bg-white border rounded-xl p-3">
+              <p className="text-slate-500">Saídas</p>
+              <p className="font-bold text-rose-700">{formatarBRL(totaisPagSeguro.saidasTotal)}</p>
+            </div>
+          </div>
+
+          <form
+            onSubmit={lancarPagSeguro}
+            className="bg-white rounded-2xl border p-4 grid grid-cols-1 sm:grid-cols-6 gap-2.5 items-end"
+          >
+            <div className="space-y-1">
+              <label className="font-semibold text-slate-600">Data</label>
+              <input
+                type="date"
+                required
+                value={pagData}
+                onChange={(e) => setPagData(e.target.value)}
+                className="w-full border rounded-lg px-2.5 py-2"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="font-semibold text-slate-600">Tipo de Transação</label>
+              <select
+                value={pagTipo}
+                onChange={(e) => setPagTipo(e.target.value)}
+                className="w-full border rounded-lg px-2.5 py-2 bg-white"
+              >
+                <option value="Saldo Inicial">Saldo Inicial</option>
+                <option value="Venda">Venda</option>
+                <option value="Saída">Saída</option>
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label className="font-semibold text-slate-600">Descrição</label>
+              <input
+                value={pagDescricao}
+                onChange={(e) => setPagDescricao(e.target.value)}
+                placeholder="Ex.: Débito / Pix / Saque"
+                className="w-full border rounded-lg px-2.5 py-2"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="font-semibold text-slate-600">Valor Bruto</label>
+              <input
+                type="number"
+                step="0.01"
+                required
+                value={pagBruto}
+                onChange={(e) => setPagBruto(e.target.value)}
+                placeholder="0,00"
+                className="w-full border rounded-lg px-2.5 py-2"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="font-semibold text-slate-600">Taxa</label>
+              <input
+                type="number"
+                step="0.01"
+                value={pagTaxa}
+                onChange={(e) => setPagTaxa(e.target.value)}
+                placeholder="0,00"
+                className="w-full border rounded-lg px-2.5 py-2"
+              />
+            </div>
+            <div className="flex gap-1.5">
+              <div className="flex-1 space-y-1">
+                <label className="font-semibold text-slate-600">Valor Líquido</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={pagLiquido}
+                  onChange={(e) => setPagLiquido(e.target.value)}
+                  placeholder="Auto"
+                  className="w-full border rounded-lg px-2.5 py-2"
+                />
+              </div>
+              <button
+                type="submit"
+                className="self-end px-3.5 py-2 rounded-xl bg-teal-600 text-white font-bold"
+              >
+                Lançar
+              </button>
+            </div>
+          </form>
+
+          <div className="bg-white rounded-2xl border overflow-x-auto">
+            <div className="p-3 border-b flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-slate-800">
+                Relatório PagSeguro ({lancamentosPagFiltrados.length})
+              </span>
+              <input
+                value={filtroPag}
+                onChange={(e) => setFiltroPag(e.target.value)}
+                placeholder="Filtrar data, tipo ou descrição..."
+                className="border rounded-lg px-3 py-1.5 w-60"
+              />
+            </div>
+            <table className="w-full text-left">
+              <thead>
+                <tr className="bg-slate-100 border-b">
+                  <th className="p-2.5">Data</th>
+                  <th className="p-2.5">Tipo de Transação</th>
+                  <th className="p-2.5">Valor Bruto</th>
+                  <th className="p-2.5">Taxa</th>
+                  <th className="p-2.5">Valor Líquido</th>
+                  <th className="p-2.5 text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lancamentosPagFiltrados.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="p-4 text-center text-slate-500">
+                      Nenhum lançamento do PagSeguro encontrado.
+                    </td>
+                  </tr>
+                ) : (
+                  lancamentosPagFiltrados.map((item) => {
+                    const bruto = Number(item.valorBruto) || 0;
+                    const taxa = Number(item.taxa) || 0;
+                    const liquido =
+                      item.valorLiquido !== undefined && item.valorLiquido !== null
+                        ? Number(item.valorLiquido) || 0
+                        : bruto - taxa;
+                    return (
+                      <tr
+                        key={item.id}
+                        className={`border-b ${item.anulado ? "bg-slate-50 text-slate-400" : ""}`}
+                      >
+                        <td className="p-2.5">{formatarDataBR(item.data)}</td>
+                        <td className="p-2.5 font-semibold">
+                          {item.tipo || "Venda"}
+                          {item.descricao ? ` • ${item.descricao}` : ""}
+                          {item.anulado && (
+                            <span className="ml-2 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px]">
+                              Anulado
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-2.5">{formatarBRL(bruto)}</td>
+                        <td className="p-2.5">{formatarBRL(taxa)}</td>
+                        <td className="p-2.5 font-bold text-emerald-800">
+                          {formatarBRL(liquido)}
+                        </td>
+                        <td className="p-2.5 text-right space-x-1.5 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateDoc(doc(db, "pagseguro_lancamentos", item.id), {
+                                anulado: !item.anulado,
+                              })
+                            }
+                            className="px-2 py-1 rounded bg-amber-100 text-amber-900 font-semibold"
+                          >
+                            {item.anulado ? "Reativar" : "Anular"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteDoc(doc(db, "pagseguro_lancamentos", item.id))}
+                            className="p-1 rounded bg-rose-50 text-rose-600"
+                            title="Excluir"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 inline" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
@@ -4388,7 +4901,7 @@ export default function App() {
         {abaAtiva === "maquinas" && <ViewMaquinas registrosMaquinas={registrosMaquinas} />}
         {abaAtiva === "caixa" && <ViewCaixa movimentacoes={movimentacoesCaixa} />}
         {abaAtiva === "relatorios" && <ViewRelatorios clientes={clientes} />}
-        {abaAtiva === "admin" && isAdmin && <ViewAdmin clientes={clientes} pacotes={pacotes} atendentes={atendentes} />}
+        {abaAtiva === "admin" && isAdmin && <ViewAdmin clientes={clientes} pacotes={pacotes} atendentes={atendentes} userEmail={user.email} />}
         {abaAtiva === "clientes" && (
           <div className="space-y-4">
             <div className="relative"><Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" /><input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nome, CPF ou celular..." className="w-full bg-white border rounded-xl pl-9 pr-3 py-2 text-sm" /></div>
