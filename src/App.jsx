@@ -2142,6 +2142,7 @@ export default function App() {
   }
 
   const navItems = [
+    ...(isAdmin ? [{ id: "admin", label: "Admin", icon: ShieldCheck }] : []),
     { id: "agenda", label: "Agenda", icon: Calendar },
     { id: "clientes", label: "Clientes", icon: Users },
     { id: "contrato_venda", label: "Contrato e Venda", icon: FileText },
@@ -2150,7 +2151,6 @@ export default function App() {
     { id: "caixa", label: "Caixa", icon: Wallet },
     { id: "relatorios", label: "Relatórios", icon: BarChart3 },
     { id: "escalas", label: "Escalas", icon: Calendar },
-    ...(isAdmin ? [{ id: "admin", label: "Admin", icon: ShieldCheck }] : []),
   ];
 
   const clientesFiltrados = clientes.filter((c) => `${c.nome} ${c.cpf} ${c.celular}`.toLowerCase().includes(busca.toLowerCase())).sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt-BR"));
