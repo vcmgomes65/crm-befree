@@ -1981,14 +1981,58 @@ function ViewEscalas({ atendentes = [], userEmail = "" }) {
           <input type="date" value={dataRef} onChange={(e) => setDataRef(e.target.value || hojeIso)} className="border rounded-lg px-2.5 py-1.5 font-semibold" />
           <button type="button" onClick={() => setDataRef((p) => deslocarPeriodoIso(p, modoVisao, 1))} className="p-1.5 border rounded-lg"><ChevronRight className="w-4 h-4" /></button>
         </div>
-        <div className="flex gap-2">
-          <button type="button" onClick={() => setFolgas(escalaBaseMes)} className="px-3.5 py-2 rounded-xl border bg-slate-50 font-bold">Aplicar Padrão do Mês</button>
-          <button type="button" disabled={salvando} onClick={async () => {
-            setSalvando(true);
-            try { await setDoc(doc(db, "escalas_mensais", mesRef), { mes: mesRef, ano, mesNumero: mesIdx + 1, folgas, feriadosExtras, atualizadoPor: userEmail || EMAIL_ADMIN, atualizadoEm: serverTimestamp() }, { merge: true }); setFeedback(`Escala de ${mesRef} salva.`); }
-            finally { setSalvando(false); }
-          }} className="px-4 py-2 rounded-xl bg-teal-600 text-white font-bold flex items-center gap-1.5"><Save className="w-4 h-4" /> {salvando ? "Salvando..." : "Salvar Escala"}</button>
-        </div>
+          <div className="flex gap-2">
+    <button
+      type="button"
+      disabled={salvando || escalaBloqueada}
+      onClick={() => setFolgas(escalaBaseMes)}
+      className="px-3.5 py-2 rounded-xl border bg-slate-50 font-bold disabled:opacity-50"
+    >
+      Aplicar Padrão do Mês
+    </button>
+    {!escalaBloqueada ? (
+      <button
+        type="button"
+        disabled={salvando}
+        onClick={async () => {
+          setSalvando(true);
+          try {
+            await setDoc(doc(db, "escalas_mensais", mesRef), {
+              mes: mesRef,
+              ano,
+              mesNumero: mesIdx + 1,
+              folgas,
+              feriadosExtras,
+              bloqueada: true,
+              atualizadoPor: userEmail || "vcmgomes@gmail.com",
+            });
+            setEditandoEscala(false);
+            setEscalaBloqueada(true);
+            setFeedback("Escala gravada e bloqueada.");
+          } finally {
+            setSalvando(false);
+          }
+        }}
+        className="px-4 py-2 rounded-xl bg-teal-600 text-white font-bold flex items-center gap-1.5"
+      >
+        <Save className="w-4 h-4" />
+        {salvando ? "A gravar..." : "Gravar"}
+      </button>
+    ) : (
+      isAdminEscala && (
+        <button
+          type="button"
+          onClick={() => {
+            setEscalaBloqueada(false);
+            setEditandoEscala(true);
+          }}
+          className="px-4 py-2 rounded-xl bg-amber-600 text-white font-bold"
+        >
+          Editar
+        </button>
+      )
+    )}
+  </div>
       </div>
 
       <form onSubmit={async (e) => {
