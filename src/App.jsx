@@ -1199,6 +1199,7 @@ function FormularioAnamnese({ dados, setDados, onSave, salvando, modoPublico = f
     </div>
   );
 }
+
 const horaParaSlot = (horaStr) => {
   if (!horaStr) return "";
   const [h, m] = String(horaStr).split(":").map(Number);
@@ -1206,6 +1207,10 @@ const horaParaSlot = (horaStr) => {
   const slotMin = Math.floor((h * 60 + m) / 30) * 30;
   return `${String(Math.floor(slotMin / 60)).padStart(2, "0")}:${String(slotMin % 60).padStart(2, "0")}`;
 };
+
+const campoEnvioPorTipo = (tipo) =>
+  tipo === "doisDias" ? "enviado2Dias" : tipo === "umDia" ? "enviado1Dia" : "avisoManhaEnviado";
+
 function ViewAgenda({ clientes, atendentes }) {
   const hoje = toIsoLocal(new Date());
   const amanha = somarDiasIso(1);
@@ -1265,26 +1270,26 @@ function ViewAgenda({ clientes, atendentes }) {
   });
 
   const deletandoIdsRef = useRef(new Set());
-const ultimoSubmitAgRef = useRef({ chave: "", ts: 0 });
-useEffect(() => {
-  const q = query(collection(db, "agendamentos"), orderBy("data", "asc"));
-  const unsub = onSnapshot(q, (s) => {
-    const docs = s.docs.map((d) => ({ id: d.id, ...d.data() }));
-    setAgendamentos(deduplicarAgendamentosPorId(docs));
-  });
-  return () => unsub();
-}, []);
+  const ultimoSubmitAgRef = useRef({ chave: "", ts: 0 });
+  useEffect(() => {
+    const q = query(collection(db, "agendamentos"), orderBy("data", "asc"));
+    const unsub = onSnapshot(q, (s) => {
+      const docs = s.docs.map((d) => ({ id: d.id, ...d.data() }));
+      setAgendamentos(deduplicarAgendamentosPorId(docs));
+    });
+    return () => unsub();
+  }, []);
 
-const excluirAgendamentoUnico = async (ag) => {
-  if (!ag?.id || deletandoIdsRef.current.has(ag.id)) return;
-  deletandoIdsRef.current.add(ag.id);
-  try {
-    await deleteDoc(doc(db, "agendamentos", ag.id));
-    setAgendamentos((prev) => prev.filter((item) => item.id !== ag.id));
-  } finally {
-    deletandoIdsRef.current.delete(ag.id);
-  }
-};
+  const excluirAgendamentoUnico = async (ag) => {
+    if (!ag?.id || deletandoIdsRef.current.has(ag.id)) return;
+    deletandoIdsRef.current.add(ag.id);
+    try {
+      await deleteDoc(doc(db, "agendamentos", ag.id));
+      setAgendamentos((prev) => prev.filter((item) => item.id !== ag.id));
+    } finally {
+      deletandoIdsRef.current.delete(ag.id);
+    }
+  };
 
   const toggleAreaAgenda = (nomeArea) => setAreasSelecionadas((prev) => (prev.includes(nomeArea) ? prev.filter((x) => x !== nomeArea) : [...prev, nomeArea]));
   const montarRegiaoFinal = () => {
@@ -1343,6 +1348,11 @@ const excluirAgendamentoUnico = async (ag) => {
     };
 
     if (!editandoAgId) {
+      const chaveEnvio = `${data}|${sala}|${horaInicio}|${normalizarTexto(nomeFinal)}`;
+      const agora = Date.now();
+      if (ultimoSubmitAgRef.current.chave === chaveEnvio && agora - ultimoSubmitAgRef.current.ts < 1500) return;
+      ultimoSubmitAgRef.current = { chave: chaveEnvio, ts: agora };
+
       const jaExiste = agendamentos.some(
         (a) =>
           a.status !== "Cancelado" &&
@@ -1351,18 +1361,6 @@ const excluirAgendamentoUnico = async (ag) => {
           (a.horaInicio || a.hora || "") === horaInicio &&
           normalizarTexto(a.clienteNome || "") === normalizarTexto(nomeFinal)
       );
-          const chaveEnvio = `${data}|${sala}|${horaInicio}|${normalizarTexto(nomeFinal)}`;
-    const agora = Date.now();
-    if (
-      !editandoAgId &&
-      ultimoSubmitAgRef.current.chave === chaveEnvio &&
-      agora - ultimoSubmitAgRef.current.ts < 1500
-    ) {
-      return;
-    }
-    if (!editandoAgId) {
-      ultimoSubmitAgRef.current = { chave: chaveEnvio, ts: agora };
-    }
       if (jaExiste && !window.confirm(`Já existe um agendamento de ${nomeFinal} em ${formatarDataBR(data)} às ${horaInicio} (${sala}). Criar mesmo assim?`)) {
         return;
       }
@@ -1431,8 +1429,11 @@ const excluirAgendamentoUnico = async (ag) => {
   };
 
   const registrarEnvioMensagem = async (ag, tipo) => {
-    const campo = tipo === "doisDias" ? "enviado2Dias" : tipo === "umDia" ? "enviado1Dia" : "avisoManhaEnviado";
-    await updateDoc(doc(db, "agendamentos", ag.id), { [campo]: true });
+    const campo = campoEnvioPorTipo(tipo);
+    await updateDoc(doc(db, "agendamentos", ag.id), {
+      [campo]: true,
+      [`${campo}Em`]: new Date().toISOString(),
+    });
     setAvisoEnviado((prev) => ({ ...prev, [tipo]: ag.clienteNome || "Cliente" }));
   };
 
@@ -1443,7 +1444,9 @@ const excluirAgendamentoUnico = async (ag) => {
     `Bom dia! 🌼\nNós da equipe BeFree Clinic teremos o prazer de atender você hoje ${formatarDataBR(ag.data)} às ${ag.horaInicio || ag.hora}!`;
 
   const doisDiasAntes = agendamentos.filter((a) => a.data === emDoisDias && a.status !== "Cancelado");
-  const umDiaAntesPendentes = agendamentos.filter((a) => a.data === amanha && a.status !== "Confirmado" && a.status !== "Cancelado");
+  const umDiaAntesPendentes = agendamentos.filter(
+    (a) => a.data === amanha && a.status !== "Confirmado" && a.status !== "Cancelado"
+  );
   const confirmadosManha = agendamentos.filter((a) => a.data === hoje && a.status === "Confirmado");
   const termoBusca = normalizarTexto(buscaNomeAgenda);
 
@@ -1475,9 +1478,9 @@ const excluirAgendamentoUnico = async (ag) => {
           <div className="flex gap-1 shrink-0">
             {zapLink && <button type="button" onClick={() => abrirWhatsAppMesmaAba(null, zapLink)} className="p-0.5 bg-emerald-600 text-white rounded"><MessageCircle className="w-3.5 h-3.5" /></button>}
             <button type="button" onClick={() => iniciarEdicaoAgendamento(a)} className="p-0.5 bg-white/80 rounded"><Edit3 className="w-3.5 h-3.5" /></button>
-<button type="button" onClick={(e) => { e.stopPropagation(); excluirAgendamentoUnico(a); }} className="p-0.5 bg-white/80 rounded text-rose-700"><Trash2 className="w-3.5 h-3.5" /></button>
-          </div>  
+            <button type="button" onClick={(e) => { e.stopPropagation(); excluirAgendamentoUnico(a); }} className="p-0.5 bg-white/80 rounded text-rose-700"><Trash2 className="w-3.5 h-3.5" /></button>
           </div>
+        </div>
         <p className="truncate"><strong>Áreas:</strong> {a.regiao}</p>
         <select
           translate="no" value={a.status || "Agendado"}
@@ -1500,21 +1503,40 @@ const excluirAgendamentoUnico = async (ag) => {
           ["doisDias", "2 Dias Antes", emDoisDias, doisDiasAntes, montarMensagemDoisDiasAntes, "Confirmar", "bg-sky-50 border-sky-200", "bg-emerald-600"],
           ["umDia", "1 Dia Antes", amanha, umDiaAntesPendentes, montarMensagemUmDiaAntes, "Cobrar", "bg-amber-50 border-amber-200", "bg-amber-600"],
           ["noDia", "No Dia", hoje, confirmadosManha, montarMensagemDoDiaConfirmado, "Avisar", "bg-emerald-50 border-emerald-200", "bg-teal-600"],
-        ].map(([tipo, titulo, dataAlvo, itens, msgFn, rotulo, boxCls, btnCls]) => (
-          <div key={tipo} className={`border rounded-2xl p-4 space-y-2 text-xs ${boxCls}`}>
-            <h3 className="font-bold flex items-center gap-1.5"><BellRing className="w-4 h-4" /> {titulo} ({formatarDataBR(dataAlvo)})</h3>
-            {avisoEnviado[tipo] && <p className="text-[11px] font-semibold">Enviada para {avisoEnviado[tipo]}.</p>}
-            {itens.map((a) => {
-              const zap = formatarWhatsAppLink(resolverCelularAgendamento(a), msgFn(a));
-              return (
-                <div key={a.id} className="bg-white rounded-xl border p-2.5 flex justify-between items-center gap-2">
-                  <span className="truncate"><strong>{a.clienteNome}</strong> • {a.hora}</span>
-                  {zap && <button type="button" onClick={() => { abrirWhatsAppMesmaAba(null, zap); registrarEnvioMensagem(a, tipo); }} className={`px-2.5 py-1 rounded text-white font-semibold ${btnCls}`}>{rotulo}</button>}
-                </div>
-              );
-            })}
-          </div>
-        ))}
+        ].map(([tipo, titulo, dataAlvo, itens, msgFn, rotulo, boxCls, btnCls]) => {
+          const campo = campoEnvioPorTipo(tipo);
+          return (
+            <div key={tipo} className={`border rounded-2xl p-4 space-y-2 text-xs ${boxCls}`}>
+              <h3 className="font-bold flex items-center gap-1.5"><BellRing className="w-4 h-4" /> {titulo} ({formatarDataBR(dataAlvo)})</h3>
+              {avisoEnviado[tipo] && <p className="text-[11px] font-semibold">Última enviada: {avisoEnviado[tipo]}.</p>}
+              {itens.map((a) => {
+                const zap = formatarWhatsAppLink(resolverCelularAgendamento(a), msgFn(a));
+                const jaEnviado = Boolean(a[campo]);
+                return (
+                  <div key={a.id} className="bg-white rounded-xl border p-2.5 flex justify-between items-center gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate"><strong>{a.clienteNome}</strong> • {a.hora}</p>
+                      {jaEnviado && (
+                        <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                          Enviado
+                        </span>
+                      )}
+                    </div>
+                    {zap && (
+                      <button
+                        type="button"
+                        onClick={() => { abrirWhatsAppMesmaAba(null, zap); registrarEnvioMensagem(a, tipo); }}
+                        className={`px-2.5 py-1 rounded text-white font-semibold shrink-0 ${btnCls}`}
+                      >
+                        {jaEnviado ? "Reenviar" : rotulo}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
       </div>
 
       <form ref={formAgendaRef} onSubmit={salvarAgendamento} className="bg-white rounded-2xl border p-4 grid grid-cols-1 sm:grid-cols-5 gap-3 text-xs">
@@ -1550,6 +1572,18 @@ const excluirAgendamentoUnico = async (ag) => {
             ))}
             <button
               type="button"
+              onClick={() => {
+                const hojeIso = toIsoLocal(new Date());
+                setDataFiltro(hojeIso);
+                setData(hojeIso);
+              }}
+              className="px-2.5 py-1 rounded-md text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200"
+              title="Ir para hoje"
+            >
+              HOJE
+            </button>
+            <button
+              type="button"
               onClick={() => setDataFiltro((prev) => deslocarPeriodoIso(prev, "dia", -1))}
               className="px-2.5 py-1 rounded-md text-xs font-bold bg-white border hover:bg-slate-100 inline-flex items-center gap-0.5"
               title="Dia anterior"
@@ -1578,7 +1612,7 @@ const excluirAgendamentoUnico = async (ag) => {
                 <div className="p-2 text-right pr-2.5 text-[11px] font-semibold text-slate-500 border-r">{slot}</div>
                 {SALAS_AGENDA.map((nomeSala) => (
                   <div key={nomeSala} className="p-1.5 space-y-1 border-r last:border-r-0">
-                 {listaDoDia.filter((a) => (a.sala || "SALA 01") === nomeSala && horaParaSlot(a.horaInicio || a.hora) === slot).map(renderCartaoAgendamento)}
+                    {listaDoDia.filter((a) => (a.sala || "SALA 01") === nomeSala && horaParaSlot(a.horaInicio || a.hora) === slot).map(renderCartaoAgendamento)}
                   </div>
                 ))}
               </div>
@@ -1912,7 +1946,7 @@ function ViewEscalas({ atendentes = [], userEmail = "" }) {
   }, [mesRef]);
 
   const mapaFeriadosMes = useMemo(() => {
-  const baseAno = obterFeriadosDoAno(ano);
+    const baseAno = obterFeriadosDoAno(ano);
     const combinados = {};
     for (const { iso } of diasLista) {
       if (baseAno[iso]) combinados[iso] = baseAno[iso];
@@ -1984,68 +2018,68 @@ function ViewEscalas({ atendentes = [], userEmail = "" }) {
           <h2 className="text-base font-bold text-teal-800">Escalas</h2>
           <span className="px-2.5 py-1 rounded-lg bg-teal-50 text-teal-700 text-xs font-bold">Mês</span>
           <button type="button" onClick={() => setDataRef((p) => deslocarPeriodoIso(p, modoVisao, -1))} className="p-1.5 border rounded-lg"><ChevronLeft className="w-4 h-4" /></button>
-         <span className="px-3 py-1.5 rounded-xl border bg-slate-50 text-sm font-bold text-slate-700 capitalize">
-  {(() => {
-    const [y, m] = mesRef.split("-");
-    const dt = new Date(Number(y), Number(m) - 1, 1);
-    const mesCurto = dt.toLocaleDateString("pt-PT", { month: "short" }).replace(".", "");
-    return `${mesCurto} ${y.slice(-2)}`;
-  })()}
-</span>
+          <span className="px-3 py-1.5 rounded-xl border bg-slate-50 text-sm font-bold text-slate-700 capitalize">
+            {(() => {
+              const [y, m] = mesRef.split("-");
+              const dt = new Date(Number(y), Number(m) - 1, 1);
+              const mesCurto = dt.toLocaleDateString("pt-PT", { month: "short" }).replace(".", "");
+              return `${mesCurto} ${y.slice(-2)}`;
+            })()}
+          </span>
           <button type="button" onClick={() => setDataRef((p) => deslocarPeriodoIso(p, modoVisao, 1))} className="p-1.5 border rounded-lg"><ChevronRight className="w-4 h-4" /></button>
         </div>
-          <div className="flex gap-2">
-    <button
-      type="button"
-      disabled={salvando || escalaBloqueada}
-      onClick={() => setFolgas(escalaBaseMes)}
-      className="px-3.5 py-2 rounded-xl border bg-slate-50 font-bold disabled:opacity-50"
-    >
-      Aplicar Padrão do Mês
-    </button>
-    {!escalaBloqueada ? (
-      <button
-        type="button"
-        disabled={salvando}
-        onClick={async () => {
-          setSalvando(true);
-          try {
-            await setDoc(doc(db, "escalas_mensais", mesRef), {
-              mes: mesRef,
-              ano,
-              mesNumero: mesIdx + 1,
-              folgas,
-              feriadosExtras,
-              bloqueada: true,
-              atualizadoPor: userEmail || "vcmgomes@gmail.com",
-            });
-            setEditandoEscala(false);
-            setEscalaBloqueada(true);
-            setFeedback("Escala gravada e bloqueada.");
-          } finally {
-            setSalvando(false);
-          }
-        }}
-        className="px-4 py-2 rounded-xl bg-teal-600 text-white font-bold flex items-center gap-1.5"
-      >
-        <Save className="w-4 h-4" />
-        {salvando ? "A gravar..." : "Gravar"}
-      </button>
-    ) : (
-      isAdminEscala && (
-        <button
-          type="button"
-          onClick={() => {
-            setEscalaBloqueada(false);
-            setEditandoEscala(true);
-          }}
-          className="px-4 py-2 rounded-xl bg-amber-600 text-white font-bold"
-        >
-          Editar
-        </button>
-      )
-    )}
-  </div>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            disabled={salvando || escalaBloqueada}
+            onClick={() => setFolgas(escalaBaseMes)}
+            className="px-3.5 py-2 rounded-xl border bg-slate-50 font-bold disabled:opacity-50"
+          >
+            Aplicar Padrão do Mês
+          </button>
+          {!escalaBloqueada ? (
+            <button
+              type="button"
+              disabled={salvando}
+              onClick={async () => {
+                setSalvando(true);
+                try {
+                  await setDoc(doc(db, "escalas_mensais", mesRef), {
+                    mes: mesRef,
+                    ano,
+                    mesNumero: mesIdx + 1,
+                    folgas,
+                    feriadosExtras,
+                    bloqueada: true,
+                    atualizadoPor: userEmail || "vcmgomes@gmail.com",
+                  });
+                  setEditandoEscala(false);
+                  setEscalaBloqueada(true);
+                  setFeedback("Escala gravada e bloqueada.");
+                } finally {
+                  setSalvando(false);
+                }
+              }}
+              className="px-4 py-2 rounded-xl bg-teal-600 text-white font-bold flex items-center gap-1.5"
+            >
+              <Save className="w-4 h-4" />
+              {salvando ? "A gravar..." : "Gravar"}
+            </button>
+          ) : (
+            isAdminEscala && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEscalaBloqueada(false);
+                  setEditandoEscala(true);
+                }}
+                className="px-4 py-2 rounded-xl bg-amber-600 text-white font-bold"
+              >
+                Editar
+              </button>
+            )
+          )}
+        </div>
       </div>
 
       <form onSubmit={async (e) => {
