@@ -1199,7 +1199,13 @@ function FormularioAnamnese({ dados, setDados, onSave, salvando, modoPublico = f
     </div>
   );
 }
-
+const horaParaSlot = (horaStr) => {
+  if (!horaStr) return "";
+  const [h, m] = String(horaStr).split(":").map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return horaStr;
+  const slotMin = Math.floor((h * 60 + m) / 30) * 30;
+  return `${String(Math.floor(slotMin / 60)).padStart(2, "0")}:${String(slotMin % 60).padStart(2, "0")}`;
+};
 function ViewAgenda({ clientes, atendentes }) {
   const hoje = toIsoLocal(new Date());
   const amanha = somarDiasIso(1);
@@ -1572,7 +1578,7 @@ const excluirAgendamentoUnico = async (ag) => {
                 <div className="p-2 text-right pr-2.5 text-[11px] font-semibold text-slate-500 border-r">{slot}</div>
                 {SALAS_AGENDA.map((nomeSala) => (
                   <div key={nomeSala} className="p-1.5 space-y-1 border-r last:border-r-0">
-                  {listaDoDia.filter((a) => (a.sala || "SALA 01") === nomeSala && (a.horaInicio || a.hora || "").slice(0, 5) === slot.slice(0, 5)).map(renderCartaoAgendamento)}
+                 {listaDoDia.filter((a) => (a.sala || "SALA 01") === nomeSala && horaParaSlot(a.horaInicio || a.hora) === slot).map(renderCartaoAgendamento)}
                   </div>
                 ))}
               </div>
