@@ -1984,7 +1984,7 @@ function ViewEscalas({ atendentes = [], userEmail = "" }) {
     const dt = new Date(Number(y), Number(m) - 1, 1);
     const mesCurto = dt.toLocaleDateString("pt-PT", { month: "short" }).replace(".", "");
     return `${mesCurto} ${y.slice(-2)}`;
-  })()
+  })()}
 </span>
           <button type="button" onClick={() => setDataRef((p) => deslocarPeriodoIso(p, modoVisao, 1))} className="p-1.5 border rounded-lg"><ChevronRight className="w-4 h-4" /></button>
         </div>
