@@ -1978,7 +1978,14 @@ function ViewEscalas({ atendentes = [], userEmail = "" }) {
           <h2 className="text-base font-bold text-teal-800">Escalas</h2>
           <span className="px-2.5 py-1 rounded-lg bg-teal-50 text-teal-700 text-xs font-bold">Mês</span>
           <button type="button" onClick={() => setDataRef((p) => deslocarPeriodoIso(p, modoVisao, -1))} className="p-1.5 border rounded-lg"><ChevronLeft className="w-4 h-4" /></button>
-          <input type="date" value={dataRef} onChange={(e) => setDataRef(e.target.value || hojeIso)} className="border rounded-lg px-2.5 py-1.5 font-semibold" />
+         <span className="px-3 py-1.5 rounded-xl border bg-slate-50 text-sm font-bold text-slate-700 capitalize">
+  {(() => {
+    const [y, m] = mesRef.split("-");
+    const dt = new Date(Number(y), Number(m) - 1, 1);
+    const mesCurto = dt.toLocaleDateString("pt-PT", { month: "short" }).replace(".", "");
+    return `${mesCurto} ${y.slice(-2)}`;
+  })()
+</span>
           <button type="button" onClick={() => setDataRef((p) => deslocarPeriodoIso(p, modoVisao, 1))} className="p-1.5 border rounded-lg"><ChevronRight className="w-4 h-4" /></button>
         </div>
           <div className="flex gap-2">
