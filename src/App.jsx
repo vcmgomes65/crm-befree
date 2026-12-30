@@ -516,7 +516,6 @@ function SignaturePad({ value, onChange, disabled = false }) {
 function ContratoIntegralDocumento({
   cliente, contrato, onChangeContrato, onSave, salvando,
   tituloBotao = "Salvar Contrato e Venda", somenteLeituraEAssinatura = false,
-  ocultarControlesAposAssinatura = false,
 }) {
   const [copiadoLink, setCopiadoLink] = useState(false);
 
@@ -527,8 +526,7 @@ function ContratoIntegralDocumento({
   const subtotal = numSessoes * valorUnitario;
   const totalFinal = Math.max(0, subtotal - desconto);
   const valorParcela = totalFinal / parcelas;
-  const jaAssinado = Boolean(contrato.assinaturaContrato);
-  const podeAssinar = Boolean(contrato.aceiteTermos) && !ocultarControlesAposAssinatura;
+  const podeAssinar = Boolean(contrato.aceiteTermos);
   const linkContrato = cliente?.id
     ? `${window.location.origin}${window.location.pathname}?modo=contrato&clienteId=${cliente.id}`
     : "";
@@ -583,21 +581,19 @@ function ContratoIntegralDocumento({
         ))}
       </div>
 
-      {!ocultarControlesAposAssinatura && (
-        <label className="flex items-start gap-2.5 p-3 rounded-xl bg-teal-50 border border-teal-200 cursor-pointer print:hidden">
-          <input
-            type="checkbox" checked={Boolean(contrato.aceiteTermos)}
-            onChange={(e) => {
-              const marcado = e.target.checked;
-              onChangeContrato?.("leuContratoIntegra", marcado);
-              onChangeContrato?.("aceiteTermos", marcado);
-              onChangeContrato?.("dataHoraAssinatura", marcado ? contrato.dataHoraAssinatura || new Date().toLocaleString("pt-BR") : "");
-            }}
-            className="mt-0.5 accent-teal-600 shrink-0"
-          />
-          <span className="text-[11px] text-teal-950 font-medium">Declaro que li o contrato na íntegra e que as informações da anamnese são verdadeiras.</span>
-        </label>
-      )}
+      <label className="flex items-start gap-2.5 p-3 rounded-xl bg-teal-50 border border-teal-200 cursor-pointer print:hidden">
+        <input
+          type="checkbox" checked={Boolean(contrato.aceiteTermos)}
+          onChange={(e) => {
+            const marcado = e.target.checked;
+            onChangeContrato?.("leuContratoIntegra", marcado);
+            onChangeContrato?.("aceiteTermos", marcado);
+            onChangeContrato?.("dataHoraAssinatura", marcado ? contrato.dataHoraAssinatura || new Date().toLocaleString("pt-BR") : "");
+          }}
+          className="mt-0.5 accent-teal-600 shrink-0"
+        />
+        <span className="text-[11px] text-teal-950 font-medium">Declaro que li o contrato na íntegra e que as informações da anamnese são verdadeiras.</span>
+      </label>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="border rounded-xl p-3 bg-slate-50 space-y-2 min-w-0">
@@ -606,40 +602,29 @@ function ContratoIntegralDocumento({
         </div>
         <div className="space-y-2 min-w-0">
           <p className="font-semibold text-xs">Assinatura do Contratante ({cliente?.nome || "Cliente"})</p>
-          {ocultarControlesAposAssinatura && jaAssinado ? (
-            <div className="border rounded-xl p-3 bg-slate-50 space-y-1.5">
-              <img src={contrato.assinaturaContrato} alt="Assinatura do Contratante" className="w-full h-28 object-contain bg-white border rounded-lg" />
-              {contrato.dataHoraAssinatura && (
-                <p className="text-[11px] text-slate-600">Assinado em: {contrato.dataHoraAssinatura}</p>
-              )}
-            </div>
-          ) : (
-            <SignaturePad value={contrato.assinaturaContrato} disabled={!podeAssinar} onChange={(sig) => onChangeContrato?.("assinaturaContrato", sig)} />
-          )}
+          <SignaturePad value={contrato.assinaturaContrato} disabled={!podeAssinar} onChange={(sig) => onChangeContrato?.("assinaturaContrato", sig)} />
         </div>
       </div>
 
-      {!ocultarControlesAposAssinatura && (
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t print:hidden">
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => window.print()} className="px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5"><Printer className="w-4 h-4" /> PDF</button>
-            {linkContrato && (
-              <button type="button" onClick={() => { navigator.clipboard.writeText(linkContrato); setCopiadoLink(true); setTimeout(() => setCopiadoLink(false), 2000); }} className="px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5"><Copy className="w-4 h-4" /> {copiadoLink ? "Copiado!" : "Copiar Link"}</button>
-            )}
-            {linkContrato && cliente?.celular && (
-              <button type="button" onClick={() => abrirWhatsAppMesmaAba(null, formatarWhatsAppLink(cliente.celular, `Olá ${cliente.nome}! Segue o contrato:\n${linkContrato}`))} className="px-3.5 py-2 rounded-xl bg-sky-600 text-white text-xs font-semibold flex items-center gap-1.5"><Send className="w-4 h-4" /> WhatsApp</button>
-            )}
-            {contrato.assinaturaContrato && cliente?.email && (
-              <a href={formatarEmailLink(cliente.email, "Contrato Assinado — Befree Mamanguape", textoAssinado)} className="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold flex items-center gap-1.5"><Mail className="w-4 h-4" /> E-mail</a>
-            )}
-          </div>
-          {onSave && (
-            <button type="button" disabled={salvando || (!somenteLeituraEAssinatura && !cliente?.id) || (Boolean(contrato.assinaturaContrato) && !podeAssinar)} onClick={onSave} className="px-5 py-2.5 rounded-xl bg-teal-600 text-white text-xs font-bold disabled:opacity-50 flex items-center gap-1.5">
-              <Save className="w-4 h-4" /> {salvando ? "Salvando..." : tituloBotao}
-            </button>
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t print:hidden">
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => window.print()} className="px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5"><Printer className="w-4 h-4" /> PDF</button>
+          {linkContrato && (
+            <button type="button" onClick={() => { navigator.clipboard.writeText(linkContrato); setCopiadoLink(true); setTimeout(() => setCopiadoLink(false), 2000); }} className="px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5"><Copy className="w-4 h-4" /> {copiadoLink ? "Copiado!" : "Copiar Link"}</button>
+          )}
+          {linkContrato && cliente?.celular && (
+            <button type="button" onClick={() => abrirWhatsAppMesmaAba(null, formatarWhatsAppLink(cliente.celular, `Olá ${cliente.nome}! Segue o contrato:\n${linkContrato}`))} className="px-3.5 py-2 rounded-xl bg-sky-600 text-white text-xs font-semibold flex items-center gap-1.5"><Send className="w-4 h-4" /> WhatsApp</button>
+          )}
+          {contrato.assinaturaContrato && cliente?.email && (
+            <a href={formatarEmailLink(cliente.email, "Contrato Assinado — Befree Mamanguape", textoAssinado)} className="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold flex items-center gap-1.5"><Mail className="w-4 h-4" /> E-mail</a>
           )}
         </div>
-      )}
+        {onSave && (
+          <button type="button" disabled={salvando || (!somenteLeituraEAssinatura && !cliente?.id) || (Boolean(contrato.assinaturaContrato) && !podeAssinar)} onClick={onSave} className="px-5 py-2.5 rounded-xl bg-teal-600 text-white text-xs font-bold disabled:opacity-50 flex items-center gap-1.5">
+            <Save className="w-4 h-4" /> {salvando ? "Salvando..." : tituloBotao}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -658,9 +643,7 @@ function PaginaPublicaContrato({ clienteId, onVoltarCRM, user }) {
         const data = { id: snap.id, ...snap.data() };
         setCliente(data);
         const ativo = obterPacoteAtivo(data);
-        const ct = ativo?.contrato || data.contrato || {};
-        setContrato({ ...criarContratoVazio(), ...ct, assinaturaEmpresa: ASSINATURA_EMPRESA_SVG });
-        if (ct.assinaturaContrato || data.contratoAssinado) setConcluido(true);
+        setContrato({ ...criarContratoVazio(), ...(ativo?.contrato || data.contrato || {}), assinaturaEmpresa: ASSINATURA_EMPRESA_SVG });
       }
     })();
   }, [clienteId]);
@@ -670,56 +653,25 @@ function PaginaPublicaContrato({ clienteId, onVoltarCRM, user }) {
   return (
     <div className="min-h-screen bg-slate-50 py-8 px-4">
       <div className="max-w-3xl mx-auto space-y-4">
-        {concluido && (
-          <div className="bg-emerald-50 border border-emerald-300 rounded-xl p-4 text-center text-sm font-bold text-emerald-900">
-            Contrato assinado
-          </div>
-        )}
+        {concluido && <div className="bg-emerald-50 border border-emerald-300 rounded-xl p-3 text-center text-xs font-bold text-emerald-900">Contrato assinado com sucesso!</div>}
         <ContratoIntegralDocumento
-          cliente={cliente}
-          contrato={contrato}
+          cliente={cliente} contrato={contrato}
           onChangeContrato={(k, v) => setContrato((p) => ({ ...p, [k]: v }))}
-          salvando={salvando}
-          tituloBotao="Assinar Contrato"
-          somenteLeituraEAssinatura={true}
-          ocultarControlesAposAssinatura={concluido}
+          salvando={salvando} tituloBotao="Assinar Contrato" somenteLeituraEAssinatura={true}
           onSave={async () => {
             if (!contrato.aceiteTermos || !contrato.assinaturaContrato) return alert("Marque o aceite e assine.");
             setSalvando(true);
             try {
-              const dataHora = new Date().toLocaleString("pt-BR");
-              const atualizado = {
-                ...contrato,
-                assinaturaEmpresa: ASSINATURA_EMPRESA_SVG,
-                leuContratoIntegra: true,
-                dataHoraAssinatura: dataHora,
-              };
+              const atualizado = { ...contrato, assinaturaEmpresa: ASSINATURA_EMPRESA_SVG, leuContratoIntegra: true, dataHoraAssinatura: new Date().toLocaleString("pt-BR") };
               const lista = obterPacotesCliente(cliente);
               const alvoId = cliente.pacoteAtivoId || lista[0]?.id || "pct-principal";
-              const novaLista = lista.length
-                ? lista.map((p) => (p.id === alvoId ? { ...p, contrato: atualizado } : p))
-                : [{ id: alvoId, nome: atualizado.plano || "Pacote", contrato: atualizado, sessoesRealizadas: cliente.sessoesRealizadas || [] }];
-              await updateDoc(doc(db, "clientes", clienteId), {
-                contrato: atualizado,
-                pacotesCliente: novaLista,
-                pacoteAtivoId: alvoId,
-                contratoAssinado: true,
-                contratoAssinadoEm: dataHora,
-                crmStatus: "Fechado",
-                atualizadoEm: serverTimestamp(),
-              });
-              setContrato(atualizado);
-              setConcluido(true);
-            } finally {
-              setSalvando(false);
-            }
+              const novaLista = lista.length ? lista.map((p) => (p.id === alvoId ? { ...p, contrato: atualizado } : p)) : [{ id: alvoId, nome: atualizado.plano || "Pacote", contrato: atualizado, sessoesRealizadas: cliente.sessoesRealizadas || [] }];
+              await updateDoc(doc(db, "clientes", clienteId), { contrato: atualizado, pacotesCliente: novaLista, pacoteAtivoId: alvoId, crmStatus: "Fechado", atualizadoEm: serverTimestamp() });
+              setContrato(atualizado); setConcluido(true);
+            } finally { setSalvando(false); }
           }}
         />
-        {user && (
-          <button onClick={onVoltarCRM} className="fixed bottom-4 right-4 px-4 py-2 rounded-full bg-slate-900 text-white text-xs font-semibold flex items-center gap-1.5 print:hidden">
-            <ArrowLeft className="w-4 h-4" /> Voltar
-          </button>
-        )}
+        {user && <button onClick={onVoltarCRM} className="fixed bottom-4 right-4 px-4 py-2 rounded-full bg-slate-900 text-white text-xs font-semibold flex items-center gap-1.5 print:hidden"><ArrowLeft className="w-4 h-4" /> Voltar</button>}
       </div>
     </div>
   );
@@ -730,7 +682,6 @@ function ViewContratoVenda({ clientes, pacotes }) {
   const [buscaCli, setBuscaCli] = useState("");
   const [contrato, setContrato] = useState(criarContratoVazio());
   const [salvando, setSalvando] = useState(false);
-  const [cancelandoVendaId, setCancelandoVendaId] = useState("");
   const [historicoVendas, setHistoricoVendas] = useState([]);
 
   useEffect(() => onSnapshot(query(collection(db, "vendas_contratos"), orderBy("criadoEm", "desc")), (s) => setHistoricoVendas(s.docs.map((d) => ({ id: d.id, ...d.data() })))), []);
@@ -761,38 +712,6 @@ function ViewContratoVenda({ clientes, pacotes }) {
   const valorUnitario = contrato.valorUnitario === "" || contrato.valorUnitario == null ? 99 : Math.max(0, Number(contrato.valorUnitario) || 0);
   const desconto = Math.max(0, Number(contrato.desconto) || 0);
   const totalCalculado = Math.max(0, numSessoes * valorUnitario - desconto);
-
-  const cancelarVendaAntesAssinatura = async (venda) => {
-    if (!venda?.id || cancelandoVendaId) return;
-    if (venda.contrato?.assinaturaContrato) {
-      return alert("Este contrato já foi assinado pela cliente e não pode ser cancelado por aqui.");
-    }
-    if (!window.confirm(`Cancelar a venda de ${venda.clienteNome} (${venda.contrato?.plano || "Pacote"}) antes do envio para assinatura?`)) {
-      return;
-    }
-    setCancelandoVendaId(venda.id);
-    try {
-      await deleteDoc(doc(db, "vendas_contratos", venda.id));
-      const cli = clientes.find((c) => c.id === venda.clienteId);
-      if (cli && venda.pacoteId) {
-        const listaAtual = obterPacotesCliente(cli);
-        const alvo = listaAtual.find((p) => p.id === venda.pacoteId);
-        if (alvo && !alvo.contrato?.assinaturaContrato) {
-          const restante = listaAtual.filter((p) => p.id !== venda.pacoteId);
-          const proximoAtivo = restante[0] || null;
-          await updateDoc(doc(db, "clientes", cli.id), {
-            pacotesCliente: restante,
-            pacoteAtivoId: proximoAtivo?.id || "",
-            contrato: proximoAtivo?.contrato || criarContratoVazio(),
-            atualizadoEm: serverTimestamp(),
-          });
-        }
-      }
-      alert("Venda cancelada.");
-    } finally {
-      setCancelandoVendaId("");
-    }
-  };
 
   return (
     <div className="space-y-5 min-w-0">
@@ -921,31 +840,7 @@ function ViewContratoVenda({ clientes, pacotes }) {
       {historicoVendas.length > 0 && (
         <div className="bg-white rounded-2xl border p-4 space-y-2 text-xs print:hidden">
           <h3 className="font-bold text-slate-800">Vendas Registradas</h3>
-          <div className="divide-y">
-            {historicoVendas.slice(0, 10).map((v) => {
-              const jaAssinadoVenda = Boolean(v.contrato?.assinaturaContrato);
-              return (
-                <div key={v.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    <strong>{v.clienteNome}</strong> • {v.contrato?.plano || "Pacote"} • {Number(v.contrato?.numSessoes) || 0} sessões
-                  </span>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="font-bold text-teal-800">{formatarBRL(v.totalVenda)}</span>
-                    {!jaAssinadoVenda && (
-                      <button
-                        type="button"
-                        disabled={cancelandoVendaId === v.id}
-                        onClick={() => cancelarVendaAntesAssinatura(v)}
-                        className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 font-semibold hover:bg-rose-100 disabled:opacity-50"
-                      >
-                        {cancelandoVendaId === v.id ? "Cancelando..." : "Cancelar"}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <div className="divide-y">{historicoVendas.slice(0, 10).map((v) => <div key={v.id} className="py-2 flex justify-between gap-2"><span><strong>{v.clienteNome}</strong> • {v.contrato?.plano || "Pacote"} • {Number(v.contrato?.numSessoes) || 0} sessões</span><span className="font-bold text-teal-800 shrink-0">{formatarBRL(v.totalVenda)}</span></div>)}</div>
         </div>
       )}
     </div>
@@ -1924,7 +1819,7 @@ function ViewRelatorios({ clientes }) {
 
   useEffect(() => {
     const u1 = onSnapshot(query(collection(db, "agendamentos"), orderBy("data", "asc")), (s) => setAgendamentosRel(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
-    const u2 = onSnapshot(query(collection(db, "vendas_contratos"), orderBy("criadoEm", "desc")), (s) => setVendasDocs(s.docs.map((d) => ({ id: d.id, ...d.data() })))));
+    const u2 = onSnapshot(query(collection(db, "vendas_contratos"), orderBy("criadoEm", "desc")), (s) => setVendasDocs(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     return () => { u1(); u2(); };
   }, []);
 
@@ -2364,7 +2259,6 @@ export default function App() {
   const [busca, setBusca] = useState("");
   const [modalAberto, setModalAberto] = useState(false);
   const [modalLinkAberto, setModalLinkAberto] = useState(false);
-  const [clienteContratoModal, setClienteContratoModal] = useState(null);
   const [editandoId, setEditandoId] = useState(null);
   const [formDados, setFormDados] = useState(criarFormularioVazio());
   const [salvando, setSalvando] = useState(false);
@@ -2449,14 +2343,6 @@ export default function App() {
 
   const clientesFiltrados = clientes.filter((c) => `${c.nome} ${c.cpf} ${c.celular}`.toLowerCase().includes(busca.toLowerCase())).sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt-BR"));
 
-  const contratoArquivadoModal = clienteContratoModal
-    ? {
-        ...criarContratoVazio(),
-        ...(obterPacoteAtivo(clienteContratoModal)?.contrato || clienteContratoModal.contrato || {}),
-        assinaturaEmpresa: ASSINATURA_EMPRESA_SVG,
-      }
-    : null;
-
   return (
     <div className="min-h-screen bg-slate-50 overflow-x-hidden">
       <header className="bg-white border-b sticky top-0 z-20 print:hidden">
@@ -2492,7 +2378,6 @@ export default function App() {
                 const pacotesCli = obterPacotesCliente(c);
                 const ativo = obterPacoteAtivo(c);
                 const expirado = isPlanoExpirado(ativo?.contrato?.validadeAte || c.contrato?.validadeAte);
-                const temContratoArquivado = Boolean(ativo?.contrato?.plano || c.contrato?.plano || ativo?.contrato?.assinaturaContrato || c.contrato?.assinaturaContrato);
                 return (
                   <div key={c.id} className={`bg-white rounded-2xl border p-4 space-y-2 ${expirado ? "border-rose-300" : "border-slate-200"}`}>
                     <div className="flex items-start justify-between gap-2">
@@ -2500,11 +2385,6 @@ export default function App() {
                         <p className="font-bold text-sm text-slate-800">{c.nome}</p>
                         <p className="text-xs text-slate-500">{c.cpf || "Sem CPF"} • {c.celular}</p>
                         {pacotesCli.length > 0 && <p className="text-[11px] text-teal-800 font-medium mt-1">{pacotesCli.length} pacote(s) • Ativo: {ativo?.nome || ativo?.contrato?.plano || "Pacote"}</p>}
-                        {(c.contratoAssinado || ativo?.contrato?.assinaturaContrato || c.contrato?.assinaturaContrato) && (
-                          <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                            Contrato assinado
-                          </span>
-                        )}
                       </div>
                       {expirado && (
                         <button onClick={() => prolongarValidadeNoFirebase(c.id, c.nome, ativo?.contrato?.validadeAte || c.contrato?.validadeAte)} className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-[11px] font-bold flex items-center gap-1">
@@ -2513,11 +2393,6 @@ export default function App() {
                       )}
                     </div>
                     <div className="flex justify-end gap-1.5 pt-2 border-t border-slate-100">
-                      {temContratoArquivado && (
-                        <button onClick={() => setClienteContratoModal(c)} className="px-2.5 py-1 rounded-lg bg-teal-50 text-teal-800 text-xs font-semibold flex items-center gap-1">
-                          <FileText className="w-3.5 h-3.5" /> Ver Contrato
-                        </button>
-                      )}
                       <button onClick={() => { setEditandoId(c.id); setFormDados({ ...criarFormularioVazio(), ...c }); setModalAberto(true); }} className="p-1.5 rounded-lg bg-slate-100 text-slate-700"><Edit3 className="w-4 h-4" /></button>
                       <button onClick={() => deleteDoc(doc(db, "clientes", c.id))} className="p-1.5 rounded-lg bg-rose-50 text-rose-600"><Trash2 className="w-4 h-4" /></button>
                     </div>
@@ -2528,30 +2403,6 @@ export default function App() {
           </div>
         )}
       </main>
-
-      {clienteContratoModal && contratoArquivadoModal && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-3 overflow-y-auto">
-          <div className="bg-slate-50 w-full max-w-4xl rounded-2xl p-4 sm:p-5 space-y-3 max-h-[92vh] overflow-y-auto">
-            <div className="flex justify-between items-center print:hidden">
-              <div className="flex items-center gap-2">
-                <h2 className="font-bold text-slate-800 text-sm">Contrato Arquivado — {clienteContratoModal.nome}</h2>
-                {contratoArquivadoModal.assinaturaContrato && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                    Contrato assinado
-                  </span>
-                )}
-              </div>
-              <button onClick={() => setClienteContratoModal(null)}><X className="w-5 h-5" /></button>
-            </div>
-            <ContratoIntegralDocumento
-              cliente={clienteContratoModal}
-              contrato={contratoArquivadoModal}
-              somenteLeituraEAssinatura={true}
-              ocultarControlesAposAssinatura={Boolean(contratoArquivadoModal.assinaturaContrato)}
-            />
-          </div>
-        </div>
-      )}
 
       {modalAberto && (
         <div className="fixed inset-0 bg-slate-900/50 z-40 flex items-center justify-center p-3 overflow-y-auto">
