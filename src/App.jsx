@@ -760,7 +760,6 @@ function PaginaPublicaContrato({ clienteId, pacoteId = "", onVoltarCRM, user }) 
           return;
         }
 
-        // Fallback autenticado para contratos antigos ainda não espelhados
         if (auth.currentUser) {
           const snapCli = await getDoc(doc(db, "clientes", clienteId));
           if (snapCli.exists()) {
@@ -2742,6 +2741,50 @@ export default function App() {
     const unsubX = onSnapshot(query(collection(db, "caixa"), orderBy("criadoEm", "desc")), (s) => setMovimentacoesCaixa(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     const unsubM = onSnapshot(query(collection(db, "maquinas"), orderBy("mes", "desc")), (s) => setRegistrosMaquinas(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     return () => { unsubC(); unsubP(); unsubA(); unsubX(); unsubM(); };
+  }, [user, modoCliente, modoContratoId]);
+
+  useEffect(() => {
+    if (!user || modoCliente || modoContratoId) return;
+    const unsubPub = onSnapshot(collection(db, "contratos_publicos"), async (snap) => {
+      for (const d of snap.docs) {
+        const pub = d.data();
+        if (!pub?.assinado || !pub?.clienteId || !pub?.contrato?.assinaturaContrato) continue;
+        const cliRef = doc(db, "clientes", pub.clienteId);
+        const cliSnap = await getDoc(cliRef);
+        if (!cliSnap.exists()) continue;
+        const cliData = cliSnap.data();
+        const listaAtual = obterPacotesCliente({ id: cliSnap.id, ...cliData });
+        const idPac = pub.pacoteId || cliData.pacoteAtivoId || "pct-principal";
+        const pctExistente = listaAtual.find((p) => p.id === idPac);
+        if (pctExistente?.contrato?.assinaturaContrato) continue;
+
+        const novaLista = listaAtual.some((p) => p.id === idPac)
+          ? listaAtual.map((p) =>
+              p.id === idPac ? { ...p, nome: pub.contrato.plano || p.nome, contrato: pub.contrato } : p
+            )
+          : [
+              {
+                id: idPac,
+                nome: pub.contrato.plano || "Pacote",
+                contrato: pub.contrato,
+                sessoesRealizadas: [],
+                criadoEm: pub.contrato.dataContrato || toIsoLocal(new Date()),
+              },
+              ...listaAtual,
+            ];
+
+        await updateDoc(cliRef, {
+          pacotesCliente: novaLista,
+          pacoteAtivoId: idPac,
+          contrato: pub.contrato,
+          contratoAssinado: true,
+          contratoAssinadoEm: pub.assinadoEm || pub.contrato.dataHoraAssinatura || "",
+          crmStatus: "Fechado",
+          atualizadoEm: serverTimestamp(),
+        });
+      }
+    });
+    return () => unsubPub();
   }, [user, modoCliente, modoContratoId]);
 
   if (modoContratoId) {
