@@ -220,7 +220,7 @@ const deduplicarAgendamentosPorId = (lista = []) => {
 };
 
 const criarContratoVazio = () => ({
-  plano: "", validadeAte: "", servicos: "", numSessoes: 0, valorUnitario: 0,
+  plano: "", validadeAte: "", servicos: "", numSessoes: 0, valorUnitario: 99,
   desconto: 0, formaPagamento: "PIX", parcelas: 1,
   dataContrato: new Date().toISOString().split("T")[0], numeroNF: "",
   assinaturaEmpresa: ASSINATURA_EMPRESA_SVG, assinaturaContrato: "",
@@ -520,7 +520,7 @@ function ContratoIntegralDocumento({
   const [copiadoLink, setCopiadoLink] = useState(false);
 
   const numSessoes = Math.max(0, Number(contrato.numSessoes) || 0);
-  const valorUnitario = Math.max(0, Number(contrato.valorUnitario) || 0);
+  const valorUnitario = contrato.valorUnitario === "" || contrato.valorUnitario == null ? 99 : Math.max(0, Number(contrato.valorUnitario) || 0);
   const desconto = Math.max(0, Number(contrato.desconto) || 0);
   const parcelas = Math.max(1, Number(contrato.parcelas) || 1);
   const subtotal = numSessoes * valorUnitario;
@@ -709,7 +709,7 @@ function ViewContratoVenda({ clientes, pacotes }) {
   const atualizarContrato = (k, v) => setContrato((p) => ({ ...p, [k]: v }));
 
   const numSessoes = Math.max(0, Number(contrato.numSessoes) || 0);
-  const valorUnitario = Math.max(0, Number(contrato.valorUnitario) || 0);
+  const valorUnitario = contrato.valorUnitario === "" || contrato.valorUnitario == null ? 99 : Math.max(0, Number(contrato.valorUnitario) || 0);
   const desconto = Math.max(0, Number(contrato.desconto) || 0);
   const totalCalculado = Math.max(0, numSessoes * valorUnitario - desconto);
 
@@ -755,7 +755,7 @@ function ViewContratoVenda({ clientes, pacotes }) {
             <label className="block font-semibold text-slate-600 text-xs">Modelo de pacote</label>
             <select defaultValue="" onChange={(e) => {
               const p = pacotes.find((x) => x.id === e.target.value);
-              if (p) setContrato((prev) => ({ ...prev, plano: p.nome || "", servicos: p.servicos || "", numSessoes: Number(p.numSessoes) || 1, valorUnitario: Number(p.valorUnitario) || 0 }));
+              if (p) setContrato((prev) => ({ ...prev, plano: p.nome || "", servicos: p.servicos || "", numSessoes: Number(p.numSessoes) || 1, valorUnitario: Number(p.valorUnitario) || 99 }));
             }} className="w-full border border-teal-300 bg-teal-50/60 rounded-lg px-3 py-2 text-xs">
               <option value="">— Preencher com pacote —</option>
               {pacotes.map((p) => <option key={p.id} value={p.id}>{p.nome} ({p.numSessoes} sessões • {formatarBRL(p.valorUnitario)})</option>)}
@@ -923,7 +923,7 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], userEmail = "
   const [nomeAt, setNomeAt] = useState("");
   const [nomePac, setNomePac] = useState("");
   const [sessPac, setSessPac] = useState(12);
-  const [valPac, setValPac] = useState(0);
+  const [valPac, setValPac] = useState(99);
   const [feedback, setFeedback] = useState("");
   const [agendamentosAdmin, setAgendamentosAdmin] = useState([]);
   const [limpandoAgDup, setLimpandoAgDup] = useState(false);
@@ -1814,9 +1814,28 @@ function ViewRelatorios({ clientes }) {
   const [buscaPorCliente, setBuscaPorCliente] = useState("");
   const [buscaSemAgenda, setBuscaSemAgenda] = useState("");
   const [agendamentosRel, setAgendamentosRel] = useState([]);
+  const [vendasDocs, setVendasDocs] = useState([]);
   const [sessaoEditModal, setSessaoEditModal] = useState(null);
 
-  useEffect(() => onSnapshot(query(collection(db, "agendamentos"), orderBy("data", "asc")), (s) => setAgendamentosRel(s.docs.map((d) => ({ id: d.id, ...d.data() })))), []);
+  useEffect(() => {
+    const u1 = onSnapshot(query(collection(db, "agendamentos"), orderBy("data", "asc")), (s) => setAgendamentosRel(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
+    const u2 = onSnapshot(query(collection(db, "vendas_contratos"), orderBy("criadoEm", "desc")), (s) => setVendasDocs(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
+    return () => { u1(); u2(); };
+  }, []);
+
+  const vendasFiltradas = useMemo(() => {
+    return vendasDocs.filter((v) => {
+      const dataRefVenda =
+        normalizarDataIso(v.contrato?.dataContrato) ||
+        (v.criadoEm?.toDate ? toIsoLocal(v.criadoEm.toDate()) : "");
+      return dataNoIntervalo(dataRefVenda, dataInicio, dataFim);
+    });
+  }, [vendasDocs, dataInicio, dataFim]);
+
+  const totalVendasPeriodo = useMemo(
+    () => vendasFiltradas.reduce((acc, v) => acc + (Number(v.totalVenda) || 0), 0),
+    [vendasFiltradas]
+  );
 
   const relatorioAreasPulsos = useMemo(() => {
     const termo = normalizarTexto(buscaSessoes);
@@ -1898,10 +1917,25 @@ function ViewRelatorios({ clientes }) {
       </div>
 
       {subAba === "vendas" && (
-        <div className="bg-white rounded-xl border divide-y text-xs">
-          {clientes.filter((c) => dataNoIntervalo(c.contrato?.dataContrato, dataInicio, dataFim)).map((c) => (
-            <div key={c.id} className="p-3 flex justify-between"><span>{c.nome} • {c.contrato?.plano || "Pacote"}</span><span className="font-bold">{formatarBRL((Number(c.contrato?.numSessoes) || 0) * (Number(c.contrato?.valorUnitario) || 0) - (Number(c.contrato?.desconto) || 0))}</span></div>
-          ))}
+        <div className="space-y-3 text-xs">
+          <div className="bg-teal-50 border border-teal-200 rounded-xl px-4 py-2.5 flex flex-wrap justify-between items-center gap-2 font-bold text-teal-950">
+            <span>Vendas no período: {vendasFiltradas.length}</span>
+            <span>Total: {formatarBRL(totalVendasPeriodo)}</span>
+          </div>
+          <div className="bg-white rounded-xl border divide-y">
+            {vendasFiltradas.map((v) => (
+              <div key={v.id} className="p-3 flex justify-between gap-2">
+                <span>
+                  <strong>{v.clienteNome}</strong> • {v.contrato?.plano || "Pacote"} • {Number(v.contrato?.numSessoes) || 0} sessões • {formatarDataBR(v.contrato?.dataContrato)}
+                  {v.contrato?.numeroNF ? ` • NF ${v.contrato.numeroNF}` : ""}
+                </span>
+                <span className="font-bold shrink-0">{formatarBRL(v.totalVenda)}</span>
+              </div>
+            ))}
+            {vendasFiltradas.length === 0 && (
+              <div className="p-4 text-center text-slate-500">Nenhuma venda registrada no período selecionado.</div>
+            )}
+          </div>
         </div>
       )}
 
