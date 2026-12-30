@@ -650,12 +650,22 @@ function PaginaPublicaContrato({ clienteId, pacoteId = "", onVoltarCRM, user }) 
   const [contrato, setContrato] = useState(criarContratoVazio());
   const [salvando, setSalvando] = useState(false);
   const [concluido, setConcluido] = useState(false);
+  const [erroContrato, setErroContrato] = useState("");
 
   useEffect(() => {
+    let ativo = true;
     (async () => {
-      if (!clienteId) return;
-      const snap = await getDoc(doc(db, "clientes", clienteId));
-      if (snap.exists()) {
+      if (!clienteId) {
+        if (ativo) setErroContrato("Link de contrato inválido.");
+        return;
+      }
+      try {
+        const snap = await getDoc(doc(db, "clientes", clienteId));
+        if (!ativo) return;
+        if (!snap.exists()) {
+          setErroContrato("Contrato não encontrado.");
+          return;
+        }
         const data = { id: snap.id, ...snap.data() };
         setCliente(data);
         const lista = obterPacotesCliente(data);
@@ -667,9 +677,30 @@ function PaginaPublicaContrato({ clienteId, pacoteId = "", onVoltarCRM, user }) 
         const ct = escolhido?.contrato || data.contrato || {};
         setContrato({ ...criarContratoVazio(), ...ct, assinaturaEmpresa: ASSINATURA_EMPRESA_SVG });
         if (ct.assinaturaContrato) setConcluido(true);
+      } catch (err) {
+        if (!ativo) return;
+        setErroContrato(
+          err?.code === "permission-denied"
+            ? "Sem permissão para abrir este contrato no celular. Verifique as regras do Firestore."
+            : "Não foi possível carregar o contrato. Tente novamente."
+        );
       }
     })();
+    return () => {
+      ativo = false;
+    };
   }, [clienteId, pacoteId]);
+
+  if (erroContrato) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4 bg-slate-50">
+        <div className="bg-white border rounded-2xl p-6 max-w-md text-center space-y-2 text-sm">
+          <p className="font-bold text-rose-700">Erro ao abrir contrato</p>
+          <p className="text-slate-600">{erroContrato}</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!cliente) return <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Carregando contrato...</div>;
 
@@ -1656,8 +1687,8 @@ function ViewAgenda({ clientes, atendentes }) {
           <span className="font-bold">{a.horaInicio || a.hora} • {a.clienteNome}</span>
           <div className="flex gap-1 shrink-0">
             {zapLink && <button type="button" onClick={() => abrirWhatsAppMesmaAba(null, zapLink)} className="p-0.5 bg-emerald-600 text-white rounded"><MessageCircle className="w-3.5 h-3.5" /></button>}
-            <button type="button" onClick={() => iniciarEdicaoAgendamento(a)} className="p-0.5 bg-white/80 rounded"><Edit3 className="w-3.5 h-3.5" /></button>
-            <button type="button" onClick={(e) => { e.stopPropagation(); excluirAgendamentoUnico(a); }} className="p-0.5 bg-white/80 rounded text-rose-700"><Trash2 className="w-3.5 h-3.5" /></button>
+            <button type="button" onClick={() => iniciarEdicaoAgendamento(a)} className="p-0.5 bg-white/80 rounded" title="Editar agendamento"><Edit3 className="w-3.5 h-3.5" /></button>
+            <button type="button" onClick={(e) => { e.stopPropagation(); excluirAgendamentoUnico(a); }} className="p-0.5 bg-white/80 rounded text-rose-700" title="Excluir agendamento"><Trash2 className="w-3.5 h-3.5" /></button>
           </div>
         </div>
         <p className="truncate"><strong>Áreas:</strong> {a.regiao}</p>
@@ -1739,8 +1770,17 @@ function ViewAgenda({ clientes, atendentes }) {
             <button key={nomeArea} type="button" onClick={() => toggleAreaAgenda(nomeArea)} className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${areasSelecionadas.includes(nomeArea) ? "bg-teal-600 text-white" : "bg-white text-slate-700"}`}>{nomeArea}</button>
           ))}
         </div>
-        <input value={observacoes} onChange={(e) => setObservacoes(e.target.value)} placeholder="Observações..." className="sm:col-span-4 border rounded-lg px-3 py-2" />
-        <button disabled={salvandoAg} className="rounded-xl bg-teal-600 text-white font-bold disabled:opacity-50">{salvandoAg ? "Salvando..." : editandoAgId ? "Salvar" : `Agendar em ${sala}`}</button>
+        <input value={observacoes} onChange={(e) => setObservacoes(e.target.value)} placeholder="Observações..." className="sm:col-span-3 border rounded-lg px-3 py-2" />
+        <div className="sm:col-span-2 flex gap-2">
+          {editandoAgId && (
+            <button type="button" onClick={limparFormularioAgenda} className="px-3 py-2 rounded-xl border bg-slate-100 text-slate-700 font-bold">
+              Cancelar
+            </button>
+          )}
+          <button disabled={salvandoAg} className="flex-1 rounded-xl bg-teal-600 text-white font-bold disabled:opacity-50 py-2">
+            {salvandoAg ? "Salvando..." : editandoAgId ? "Salvar Alteração" : `Agendar em ${sala}`}
+          </button>
+        </div>
       </form>
 
       <div className="bg-white rounded-2xl border shadow-sm overflow-x-auto">
