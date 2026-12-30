@@ -939,7 +939,7 @@ function ViewContratoVenda({ clientes, pacotes }) {
               return (
                 <div key={v.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
                   <span>
-                    <strong>{v.clienteNome}</strong> • {v.contrato?.plano || "Pacote"} • {Number(v.contrato?.numSessoes) || 0} sessões
+                    <strong>{v.clienteNome}</strong> • {v.contrato?.plano || "Pacote"} • {Number(v.contrato?.numSessoes) || 0} sessões • {v.contrato?.formaPagamento || "PIX"}
                   </span>
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="font-bold text-teal-800">{formatarBRL(v.totalVenda)}</span>
@@ -1649,6 +1649,7 @@ function ViewAgenda({ clientes, atendentes }) {
 
   const renderCartaoAgendamento = (a) => {
     const zapLink = formatarWhatsAppLink(resolverCelularAgendamento(a), `Olá ${a.clienteNome}! Sessão de ${formatarDataBR(a.data)} às ${a.horaInicio || a.hora}.`);
+    const obsTexto = (a.observacoes || "").trim();
     return (
       <div key={a.id} className={`rounded-lg border p-2 text-[11px] space-y-1 ${STATUS_AGENDAMENTO_CORES[a.status] || STATUS_AGENDAMENTO_CORES.Agendado}`}>
         <div className="flex justify-between items-start gap-1">
@@ -1660,6 +1661,7 @@ function ViewAgenda({ clientes, atendentes }) {
           </div>
         </div>
         <p className="truncate"><strong>Áreas:</strong> {a.regiao}</p>
+        {obsTexto && <p className="break-words text-[10px] bg-white/70 rounded px-1.5 py-0.5"><strong>Obs:</strong> {obsTexto}</p>}
         <select
           translate="no" value={a.status || "Agendado"}
           onChange={async (e) => {
@@ -1923,22 +1925,66 @@ function ViewCaixa({ movimentacoes }) {
 
 function ViewRelatorios({ clientes }) {
   const hoje = toIsoLocal(new Date());
+  const mesAtual = hoje.slice(0, 7);
   const ivMes = obterIntervaloMesAtual();
   const [subAba, setSubAba] = useState("vendas");
   const [dataInicio, setDataInicio] = useState(ivMes.inicio);
   const [dataFim, setDataFim] = useState(ivMes.fim);
   const [buscaSessoes, setBuscaSessoes] = useState("");
   const [buscaPorCliente, setBuscaPorCliente] = useState("");
-  const [buscaSemAgenda, setBuscaSemAgenda] = useState("");
+  const [buscaSemPacotes, setBuscaSemPacotes] = useState("");
+  const [buscaAVencer, setBuscaAVencer] = useState("");
   const [agendamentosRel, setAgendamentosRel] = useState([]);
   const [vendasDocs, setVendasDocs] = useState([]);
+  const [nfDrafts, setNfDrafts] = useState({});
+  const [salvandoNfId, setSalvandoNfId] = useState("");
   const [sessaoEditModal, setSessaoEditModal] = useState(null);
 
   useEffect(() => {
     const u1 = onSnapshot(query(collection(db, "agendamentos"), orderBy("data", "asc")), (s) => setAgendamentosRel(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
-    const u2 = onSnapshot(query(collection(db, "vendas_contratos"), orderBy("criadoEm", "desc")), (s) => setVendasDocs(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
+    const u2 = onSnapshot(query(collection(db, "vendas_contratos"), orderBy("criadoEm", "desc")), (s) => {
+      const docs = s.docs.map((d) => ({ id: d.id, ...d.data() }));
+      setVendasDocs(docs);
+      setNfDrafts((prev) => {
+        const next = { ...prev };
+        for (const item of docs) {
+          if (next[item.id] === undefined) next[item.id] = item.contrato?.numeroNF || "";
+        }
+        return next;
+      });
+    });
     return () => { u1(); u2(); };
   }, []);
+
+  const salvarNotaFiscalVenda = async (venda) => {
+    if (!venda?.id || salvandoNfId) return;
+    const novoNumeroNF = String(nfDrafts[venda.id] ?? venda.contrato?.numeroNF ?? "").trim();
+    setSalvandoNfId(venda.id);
+    try {
+      await updateDoc(doc(db, "vendas_contratos", venda.id), {
+        "contrato.numeroNF": novoNumeroNF,
+        atualizadoEm: serverTimestamp(),
+      });
+      const cli = clientes.find((c) => c.id === venda.clienteId);
+      if (cli) {
+        const listaAtual = obterPacotesCliente(cli);
+        const alvoId = venda.pacoteId || cli.pacoteAtivoId || listaAtual[0]?.id;
+        const updates = { atualizadoEm: serverTimestamp() };
+        if (listaAtual.length && alvoId) {
+          updates.pacotesCliente = listaAtual.map((p) =>
+            p.id === alvoId ? { ...p, contrato: { ...(p.contrato || {}), numeroNF: novoNumeroNF } } : p
+          );
+        }
+        if (!venda.pacoteId || cli.pacoteAtivoId === venda.pacoteId || cli.contrato?.plano === venda.contrato?.plano) {
+          updates["contrato.numeroNF"] = novoNumeroNF;
+        }
+        await updateDoc(doc(db, "clientes", cli.id), updates);
+      }
+      alert("Nota fiscal atualizada!");
+    } finally {
+      setSalvandoNfId("");
+    }
+  };
 
   const vendasFiltradas = useMemo(() => {
     return vendasDocs.filter((v) => {
@@ -1989,19 +2035,62 @@ function ViewRelatorios({ clientes }) {
       .filter((c) => c.pacotes.length > 0);
   }, [clientes, buscaPorCliente, dataInicio, dataFim]);
 
+  const clientesSemPacotes = useMemo(() => {
+    const termo = normalizarTexto(buscaSemPacotes);
+    return clientes
+      .filter((c) => !termo || normalizarTexto(`${c.nome} ${c.cpf} ${c.celular}`).includes(termo))
+      .map((c) => {
+        const pacotesCli = obterPacotesCliente(c);
+        const temPacoteValido = pacotesCli.some((pct) => {
+          const comp = Number(pct.contrato?.numSessoes) || 0;
+          const usadas = (pct.sessoesRealizadas || []).reduce((a, s) => a + (Number(s?.sessoesAbatidas) || 1), 0);
+          const validade = normalizarDataIso(pct.contrato?.validadeAte);
+          const expirado = validade ? validade < hoje : false;
+          return comp > usadas && !expirado;
+        });
+        if (temPacoteValido) return null;
+        const motivo = pacotesCli.length === 0 ? "Sem nenhum pacote" : "Pacote(s) vencido(s) ou esgotado(s)";
+        return { ...c, motivo };
+      })
+      .filter(Boolean);
+  }, [clientes, buscaSemPacotes, hoje]);
+
+  const clientesComPacotesAVencer = useMemo(() => {
+    const termo = normalizarTexto(buscaAVencer);
+    const itens = [];
+    for (const c of clientes) {
+      if (termo && !normalizarTexto(`${c.nome} ${c.cpf} ${c.celular}`).includes(termo)) continue;
+      for (const pct of obterPacotesCliente(c)) {
+        const validade = normalizarDataIso(pct.contrato?.validadeAte);
+        if (!validade || validade.slice(0, 7) !== mesAtual) continue;
+        const comp = Number(pct.contrato?.numSessoes) || 0;
+        const usadas = (pct.sessoesRealizadas || []).reduce((a, s) => a + (Number(s?.sessoesAbatidas) || 1), 0);
+        itens.push({
+          chave: `${c.id}-${pct.id}`,
+          clienteId: c.id,
+          nome: c.nome,
+          celular: c.celular,
+          pacoteNome: pct.nome || pct.contrato?.plano || "Pacote",
+          validade,
+          restantes: Math.max(0, comp - usadas),
+          jaVenceuHoje: validade < hoje,
+        });
+      }
+    }
+    return itens.sort((a, b) => a.validade.localeCompare(b.validade));
+  }, [clientes, buscaAVencer, mesAtual, hoje]);
+
   const clientesSemAgendamento = useMemo(() => {
     const ids = new Set(agendamentosRel.filter((a) => a.status !== "Cancelado" && a.status !== "Concluído" && (a.data || "") >= hoje).map((a) => a.clienteId));
-    const termo = normalizarTexto(buscaSemAgenda);
     return clientes.filter((c) => {
       if (ids.has(c.id)) return false;
-      if (termo && !normalizarTexto(`${c.nome} ${c.cpf} ${c.celular}`).includes(termo)) return false;
       return obterPacotesCliente(c).some((pct) => {
         const comp = Number(pct.contrato?.numSessoes) || 0;
         const us = (pct.sessoesRealizadas || []).reduce((a, s) => a + (Number(s?.sessoesAbatidas) || 1), 0);
         return comp > us && !isPlanoExpirado(pct.contrato?.validadeAte);
       });
     });
-  }, [clientes, agendamentosRel, buscaSemAgenda, hoje]);
+  }, [clientes, agendamentosRel, hoje]);
 
   const salvarEdicaoSessao = async (e) => {
     e.preventDefault();
@@ -2027,6 +2116,8 @@ function ViewRelatorios({ clientes }) {
           ["vendas", "Vendas (NF)"],
           ["areas_pulsos", "Áreas e Pulsos"],
           ["por_cliente", "Clientes"],
+          ["sem_pacotes", `Clientes sem pacotes (${clientesSemPacotes.length})`],
+          ["a_vencer", `Clientes com pacotes a vencer (${clientesComPacotesAVencer.length})`],
           ["sem_agendamento", `Clientes s/ Agendamento (${clientesSemAgendamento.length})`],
         ].map(([id, label]) => (
           <button key={id} type="button" onClick={() => { setSubAba(id); if (id === "por_cliente") { setDataInicio(DATA_INICIO_CLIENTES_PADRAO); setDataFim(hoje); } }} className={`px-3.5 py-1.5 rounded-xl font-bold ${subAba === id ? "bg-teal-600 text-white" : "bg-slate-100"}`}>{label}</button>
@@ -2040,15 +2131,39 @@ function ViewRelatorios({ clientes }) {
             <span>Total: {formatarBRL(totalVendasPeriodo)}</span>
           </div>
           <div className="bg-white rounded-xl border divide-y">
-            {vendasFiltradas.map((v) => (
-              <div key={v.id} className="p-3 flex justify-between gap-2">
-                <span>
-                  <strong>{v.clienteNome}</strong> • {v.contrato?.plano || "Pacote"} • {Number(v.contrato?.numSessoes) || 0} sessões • {formatarDataBR(v.contrato?.dataContrato)}
-                  {v.contrato?.numeroNF ? ` • NF ${v.contrato.numeroNF}` : ""}
-                </span>
-                <span className="font-bold shrink-0">{formatarBRL(v.totalVenda)}</span>
-              </div>
-            ))}
+            {vendasFiltradas.map((v) => {
+              const nfAtual = nfDrafts[v.id] !== undefined ? nfDrafts[v.id] : (v.contrato?.numeroNF || "");
+              return (
+                <div key={v.id} className="p-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-800">
+                      {v.clienteNome} • {v.contrato?.plano || "Pacote"} • {Number(v.contrato?.numSessoes) || 0} sessões • {formatarDataBR(v.contrato?.dataContrato)}
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Pagamento: <strong>{v.contrato?.formaPagamento || "PIX"}</strong>
+                      {Number(v.contrato?.parcelas) > 1 ? ` (${Number(v.contrato.parcelas)}x)` : ""}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <input
+                      value={nfAtual}
+                      onChange={(e) => setNfDrafts((prev) => ({ ...prev, [v.id]: e.target.value }))}
+                      placeholder="Nº Nota Fiscal"
+                      className="border rounded-lg px-2.5 py-1.5 w-32 bg-slate-50"
+                    />
+                    <button
+                      type="button"
+                      disabled={salvandoNfId === v.id}
+                      onClick={() => salvarNotaFiscalVenda(v)}
+                      className="px-2.5 py-1.5 rounded-lg bg-teal-600 text-white font-semibold hover:bg-teal-700 disabled:opacity-50"
+                    >
+                      {salvandoNfId === v.id ? "Salvando..." : "Salvar NF"}
+                    </button>
+                    <span className="font-bold text-slate-900">{formatarBRL(v.totalVenda)}</span>
+                  </div>
+                </div>
+              );
+            })}
             {vendasFiltradas.length === 0 && (
               <div className="p-4 text-center text-slate-500">Nenhuma venda registrada no período selecionado.</div>
             )}
@@ -2090,9 +2205,69 @@ function ViewRelatorios({ clientes }) {
         </div>
       )}
 
+      {subAba === "sem_pacotes" && (
+        <div className="space-y-3 text-xs">
+          <input value={buscaSemPacotes} onChange={(e) => setBuscaSemPacotes(e.target.value)} placeholder="Buscar cliente sem pacote válido..." className="w-full border rounded-xl px-3 py-2 bg-white" />
+          <div className="bg-white rounded-xl border divide-y">
+            {clientesSemPacotes.map((c) => (
+              <div key={c.id} className="p-3 flex flex-wrap justify-between items-center gap-2">
+                <div>
+                  <p><strong>{c.nome}</strong> • {c.celular || "Sem celular"}</p>
+                  <p className="text-[11px] text-rose-700 font-semibold">{c.motivo}</p>
+                </div>
+                {c.celular && (
+                  <button
+                    type="button"
+                    onClick={() => abrirWhatsAppMesmaAba(null, formatarWhatsAppLink(c.celular, `Olá ${c.nome}! Tudo bem? Temos novidades e pacotes especiais na BeFree para você.`))}
+                    className="px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold"
+                  >
+                    Chamar
+                  </button>
+                )}
+              </div>
+            ))}
+            {clientesSemPacotes.length === 0 && (
+              <div className="p-4 text-center text-slate-500">Todos os clientes possuem pacote válido.</div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {subAba === "a_vencer" && (
+        <div className="space-y-3 text-xs">
+          <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 font-bold text-amber-950">
+            Aviso mensal: pacotes com vencimento em {formatarDataBR(`${mesAtual}-01`).slice(3)}
+          </div>
+          <input value={buscaAVencer} onChange={(e) => setBuscaAVencer(e.target.value)} placeholder="Buscar cliente com pacote a vencer..." className="w-full border rounded-xl px-3 py-2 bg-white" />
+          <div className="bg-white rounded-xl border divide-y">
+            {clientesComPacotesAVencer.map((item) => (
+              <div key={item.chave} className="p-3 flex flex-wrap justify-between items-center gap-2">
+                <div>
+                  <p><strong>{item.nome}</strong> • {item.pacoteNome} • {item.restantes} sessão(ões) restante(s)</p>
+                  <p className={`text-[11px] font-semibold ${item.jaVenceuHoje ? "text-rose-700" : "text-amber-800"}`}>
+                    Vencimento: {formatarDataBR(item.validade)} {item.jaVenceuHoje ? "(Vencido no mês)" : "(Vence este mês)"}
+                  </p>
+                </div>
+                {item.celular && (
+                  <button
+                    type="button"
+                    onClick={() => abrirWhatsAppMesmaAba(null, formatarWhatsAppLink(item.celular, `Olá ${item.nome}! Passando para avisar que seu pacote ${item.pacoteNome} vence em ${formatarDataBR(item.validade)}. Vamos agendar suas sessões restantes ou renovar?`))}
+                    className="px-2.5 py-1 rounded bg-amber-600 text-white font-semibold"
+                  >
+                    Avisar
+                  </button>
+                )}
+              </div>
+            ))}
+            {clientesComPacotesAVencer.length === 0 && (
+              <div className="p-4 text-center text-slate-500">Nenhum pacote vence no mês atual.</div>
+            )}
+          </div>
+        </div>
+      )}
+
       {subAba === "sem_agendamento" && (
         <div className="space-y-3 text-xs">
-          <input value={buscaSemAgenda} onChange={(e) => setBuscaSemAgenda(e.target.value)} placeholder="Filtrar clientes sem agendamento..." className="w-full border rounded-xl px-3 py-2 bg-white" />
           <div className="bg-white rounded-xl border divide-y">
             {clientesSemAgendamento.map((c) => (
               <div key={c.id} className="p-3 flex justify-between items-center">
