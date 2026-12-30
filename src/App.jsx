@@ -267,6 +267,37 @@ const obterPacoteAtivo = (cliente) => {
   return lista.find((p) => p.id === cliente?.pacoteAtivoId) || lista[0];
 };
 
+const montarDocPublicoId = (clienteId, pacoteId = "") =>
+  pacoteId ? `${clienteId}_${pacoteId}` : clienteId;
+
+async function publicarContratoPublico(cliente, pacoteId, contratoObj) {
+  if (!cliente?.id) return;
+  const idPac = pacoteId || cliente.pacoteAtivoId || "pct-principal";
+  const docId = montarDocPublicoId(cliente.id, idPac);
+  const payloadContrato = { ...criarContratoVazio(), ...(contratoObj || {}), assinaturaEmpresa: ASSINATURA_EMPRESA_SVG };
+  await setDoc(
+    doc(db, "contratos_publicos", docId),
+    {
+      clienteId: cliente.id,
+      pacoteId: idPac,
+      clienteNome: cliente.nome || "",
+      cpf: cliente.cpf || "",
+      celular: cliente.celular || "",
+      email: cliente.email || "",
+      endereco: cliente.endereco || "",
+      numero: cliente.numero || "",
+      bairro: cliente.bairro || "",
+      cidade: cliente.cidade || "",
+      cep: cliente.cep || "",
+      contrato: payloadContrato,
+      assinado: Boolean(payloadContrato.assinaturaContrato),
+      assinadoEm: payloadContrato.dataHoraAssinatura || "",
+      atualizadoEm: serverTimestamp(),
+    },
+    { merge: true }
+  );
+}
+
 const adicionarMinutosHora = (horaStr, minutos) => {
   const [h, m] = (horaStr || "08:00").split(":").map(Number);
   const total = Math.min(23 * 60 + 59, Math.max(0, (h || 0) * 60 + (m || 0) + minutos));
@@ -550,6 +581,16 @@ function ContratoIntegralDocumento({
     linkContrato ? `Link do contrato: ${linkContrato}` : "",
   ].filter(Boolean).join("\n");
 
+  const prepararEnvioLink = async () => {
+    if (cliente?.id && auth.currentUser) {
+      try {
+        await publicarContratoPublico(cliente, pacoteId, contrato);
+      } catch {
+        // Mantém abertura do link mesmo se já estiver publicado
+      }
+    }
+  };
+
   return (
     <div className="bg-white rounded-2xl border border-slate-300 p-4 sm:p-7 text-xs text-slate-800 space-y-5 shadow-sm min-w-0 break-words print:border-0 print:shadow-none">
       <div className="text-center border-b pb-4 space-y-1">
@@ -624,10 +665,30 @@ function ContratoIntegralDocumento({
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => window.print()} className="px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5"><Printer className="w-4 h-4" /> PDF</button>
             {linkContrato && (
-              <button type="button" onClick={() => { navigator.clipboard.writeText(linkContrato); setCopiadoLink(true); setTimeout(() => setCopiadoLink(false), 2000); }} className="px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5"><Copy className="w-4 h-4" /> {copiadoLink ? "Copiado!" : "Copiar Link"}</button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await prepararEnvioLink();
+                  navigator.clipboard.writeText(linkContrato);
+                  setCopiadoLink(true);
+                  setTimeout(() => setCopiadoLink(false), 2000);
+                }}
+                className="px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5"
+              >
+                <Copy className="w-4 h-4" /> {copiadoLink ? "Copiado!" : "Copiar Link"}
+              </button>
             )}
             {linkContrato && cliente?.celular && (
-              <button type="button" onClick={() => abrirWhatsAppMesmaAba(null, formatarWhatsAppLink(cliente.celular, `Olá ${cliente.nome}! Segue o contrato:\n${linkContrato}`))} className="px-3.5 py-2 rounded-xl bg-sky-600 text-white text-xs font-semibold flex items-center gap-1.5"><Send className="w-4 h-4" /> WhatsApp</button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await prepararEnvioLink();
+                  abrirWhatsAppMesmaAba(null, formatarWhatsAppLink(cliente.celular, `Olá ${cliente.nome}! Segue o contrato:\n${linkContrato}`));
+                }}
+                className="px-3.5 py-2 rounded-xl bg-sky-600 text-white text-xs font-semibold flex items-center gap-1.5"
+              >
+                <Send className="w-4 h-4" /> WhatsApp
+              </button>
             )}
             {contrato.assinaturaContrato && cliente?.email && (
               <a href={formatarEmailLink(cliente.email, "Contrato Assinado — Befree Mamanguape", textoAssinado)} className="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold flex items-center gap-1.5"><Mail className="w-4 h-4" /> E-mail</a>
@@ -646,6 +707,7 @@ function ContratoIntegralDocumento({
 
 function PaginaPublicaContrato({ clienteId, pacoteId = "", onVoltarCRM, user }) {
   const [cliente, setCliente] = useState(null);
+  const [docPublicoId, setDocPublicoId] = useState("");
   const [alvoPacoteId, setAlvoPacoteId] = useState(pacoteId || "");
   const [contrato, setContrato] = useState(criarContratoVazio());
   const [salvando, setSalvando] = useState(false);
@@ -660,23 +722,66 @@ function PaginaPublicaContrato({ clienteId, pacoteId = "", onVoltarCRM, user }) 
         return;
       }
       try {
-        const snap = await getDoc(doc(db, "clientes", clienteId));
-        if (!ativo) return;
-        if (!snap.exists()) {
-          setErroContrato("Contrato não encontrado.");
+        const candidatos = pacoteId
+          ? [montarDocPublicoId(clienteId, pacoteId), clienteId]
+          : [clienteId];
+        let snapPub = null;
+        let idEncontrado = "";
+
+        for (const cand of candidatos) {
+          const s = await getDoc(doc(db, "contratos_publicos", cand));
+          if (s.exists()) {
+            snapPub = s;
+            idEncontrado = s.id;
+            break;
+          }
+        }
+
+        if (snapPub) {
+          const pub = snapPub.data();
+          if (!ativo) return;
+          setDocPublicoId(idEncontrado);
+          setAlvoPacoteId(pub.pacoteId || pacoteId || "pct-principal");
+          setCliente({
+            id: pub.clienteId || clienteId,
+            nome: pub.clienteNome || "",
+            cpf: pub.cpf || "",
+            celular: pub.celular || "",
+            email: pub.email || "",
+            endereco: pub.endereco || "",
+            numero: pub.numero || "",
+            bairro: pub.bairro || "",
+            cidade: pub.cidade || "",
+            cep: pub.cep || "",
+          });
+          const ct = pub.contrato || {};
+          setContrato({ ...criarContratoVazio(), ...ct, assinaturaEmpresa: ASSINATURA_EMPRESA_SVG });
+          if (pub.assinado || ct.assinaturaContrato) setConcluido(true);
           return;
         }
-        const data = { id: snap.id, ...snap.data() };
-        setCliente(data);
-        const lista = obterPacotesCliente(data);
-        const escolhido =
-          (pacoteId && lista.find((p) => p.id === pacoteId)) ||
-          obterPacoteAtivo(data);
-        const idFinal = escolhido?.id || data.pacoteAtivoId || lista[0]?.id || "pct-principal";
-        setAlvoPacoteId(idFinal);
-        const ct = escolhido?.contrato || data.contrato || {};
-        setContrato({ ...criarContratoVazio(), ...ct, assinaturaEmpresa: ASSINATURA_EMPRESA_SVG });
-        if (ct.assinaturaContrato) setConcluido(true);
+
+        // Fallback autenticado para contratos antigos ainda não espelhados
+        if (auth.currentUser) {
+          const snapCli = await getDoc(doc(db, "clientes", clienteId));
+          if (snapCli.exists()) {
+            const data = { id: snapCli.id, ...snapCli.data() };
+            const lista = obterPacotesCliente(data);
+            const escolhido = (pacoteId && lista.find((p) => p.id === pacoteId)) || obterPacoteAtivo(data);
+            const idFinal = escolhido?.id || data.pacoteAtivoId || lista[0]?.id || "pct-principal";
+            const ct = escolhido?.contrato || data.contrato || {};
+            if (!ativo) return;
+            setCliente(data);
+            setAlvoPacoteId(idFinal);
+            setDocPublicoId(montarDocPublicoId(clienteId, idFinal));
+            setContrato({ ...criarContratoVazio(), ...ct, assinaturaEmpresa: ASSINATURA_EMPRESA_SVG });
+            if (ct.assinaturaContrato) setConcluido(true);
+            return;
+          }
+        }
+
+        if (ativo) {
+          setErroContrato("Contrato não encontrado ou ainda não publicado para assinatura externa.");
+        }
       } catch (err) {
         if (!ativo) return;
         setErroContrato(
@@ -732,20 +837,36 @@ function PaginaPublicaContrato({ clienteId, pacoteId = "", onVoltarCRM, user }) 
                 leuContratoIntegra: true,
                 dataHoraAssinatura: dataHora,
               };
-              const lista = obterPacotesCliente(cliente);
-              const idFinal = alvoPacoteId || cliente.pacoteAtivoId || lista[0]?.id || "pct-principal";
-              const novaLista = lista.length
-                ? lista.map((p) => (p.id === idFinal ? { ...p, contrato: atualizado } : p))
-                : [{ id: idFinal, nome: atualizado.plano || "Pacote", contrato: atualizado, sessoesRealizadas: cliente.sessoesRealizadas || [] }];
-              await updateDoc(doc(db, "clientes", clienteId), {
+              const idFinal = alvoPacoteId || pacoteId || "pct-principal";
+              const targetDocId = docPublicoId || montarDocPublicoId(clienteId, idFinal);
+
+              await updateDoc(doc(db, "contratos_publicos", targetDocId), {
                 contrato: atualizado,
-                pacotesCliente: novaLista,
-                pacoteAtivoId: idFinal,
-                contratoAssinado: true,
-                contratoAssinadoEm: dataHora,
-                crmStatus: "Fechado",
+                assinado: true,
+                assinadoEm: dataHora,
                 atualizadoEm: serverTimestamp(),
               });
+
+              if (auth.currentUser) {
+                const snapCli = await getDoc(doc(db, "clientes", clienteId));
+                if (snapCli.exists()) {
+                  const dataCli = { id: snapCli.id, ...snapCli.data() };
+                  const lista = obterPacotesCliente(dataCli);
+                  const novaLista = lista.length
+                    ? lista.map((p) => (p.id === idFinal ? { ...p, contrato: atualizado } : p))
+                    : [{ id: idFinal, nome: atualizado.plano || "Pacote", contrato: atualizado, sessoesRealizadas: dataCli.sessoesRealizadas || [] }];
+                  await updateDoc(doc(db, "clientes", clienteId), {
+                    contrato: atualizado,
+                    pacotesCliente: novaLista,
+                    pacoteAtivoId: idFinal,
+                    contratoAssinado: true,
+                    contratoAssinadoEm: dataHora,
+                    crmStatus: "Fechado",
+                    atualizadoEm: serverTimestamp(),
+                  });
+                }
+              }
+
               setContrato(atualizado);
               setConcluido(true);
             } finally {
@@ -813,6 +934,7 @@ function ViewContratoVenda({ clientes, pacotes }) {
       await deleteDoc(doc(db, "vendas_contratos", venda.id));
       const cli = clientes.find((c) => c.id === venda.clienteId);
       if (cli && venda.pacoteId) {
+        await deleteDoc(doc(db, "contratos_publicos", montarDocPublicoId(cli.id, venda.pacoteId))).catch(() => {});
         const listaAtual = obterPacotesCliente(cli);
         const alvo = listaAtual.find((p) => p.id === venda.pacoteId);
         if (alvo && !alvo.contrato?.assinaturaContrato) {
@@ -955,6 +1077,7 @@ function ViewContratoVenda({ clientes, pacotes }) {
             const totalVenda = totalCalculado;
             await updateDoc(doc(db, "clientes", clienteSelecionado.id), { pacotesCliente: novaLista, pacoteAtivoId: idFinal, contrato: payloadContrato, crmStatus: contrato.assinaturaContrato ? "Fechado" : clienteSelecionado.crmStatus || "Orçamento Enviado", atualizadoEm: serverTimestamp() });
             await addDoc(collection(db, "vendas_contratos"), { clienteId: clienteSelecionado.id, pacoteId: idFinal, clienteNome: clienteSelecionado.nome, cpf: clienteSelecionado.cpf || "", totalVenda, contrato: payloadContrato, criadoEm: serverTimestamp() });
+            await publicarContratoPublico(clienteSelecionado, idFinal, payloadContrato);
             setPacoteSelecionadoId(idFinal);
             alert("Venda e contrato salvos!");
           } finally { setSalvando(false); }
@@ -2019,6 +2142,11 @@ function ViewRelatorios({ clientes }) {
           updates["contrato.numeroNF"] = novoNumeroNF;
         }
         await updateDoc(doc(db, "clientes", cli.id), updates);
+        await setDoc(
+          doc(db, "contratos_publicos", montarDocPublicoId(cli.id, alvoId || "pct-principal")),
+          { "contrato.numeroNF": novoNumeroNF, atualizadoEm: serverTimestamp() },
+          { merge: true }
+        ).catch(() => {});
       }
       alert("Nota fiscal atualizada!");
     } finally {
