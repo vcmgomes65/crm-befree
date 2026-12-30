@@ -519,9 +519,9 @@ function ContratoIntegralDocumento({
 }) {
   const [copiadoLink, setCopiadoLink] = useState(false);
 
-  const numSessoes = Number(contrato.numSessoes) || 0;
-  const valorUnitario = Number(contrato.valorUnitario) || 0;
-  const desconto = Number(contrato.desconto) || 0;
+  const numSessoes = Math.max(0, Number(contrato.numSessoes) || 0);
+  const valorUnitario = Math.max(0, Number(contrato.valorUnitario) || 0);
+  const desconto = Math.max(0, Number(contrato.desconto) || 0);
   const parcelas = Math.max(1, Number(contrato.parcelas) || 1);
   const subtotal = numSessoes * valorUnitario;
   const totalFinal = Math.max(0, subtotal - desconto);
@@ -549,7 +549,7 @@ function ContratoIntegralDocumento({
   ].filter(Boolean).join("\n");
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-300 p-5 sm:p-7 text-xs text-slate-800 space-y-5 shadow-sm print:border-0 print:shadow-none">
+    <div className="bg-white rounded-2xl border border-slate-300 p-4 sm:p-7 text-xs text-slate-800 space-y-5 shadow-sm min-w-0 break-words print:border-0 print:shadow-none">
       <div className="text-center border-b pb-4 space-y-1">
         <h2 className="font-bold text-base uppercase tracking-wide">Contrato de Prestação de Serviços Estéticos</h2>
         <p className="font-semibold text-teal-800 text-sm">Depilação por Luz Intensa Pulsada (IPL) — Instrumento Integral (16 Cláusulas)</p>
@@ -566,9 +566,13 @@ function ContratoIntegralDocumento({
       </div>
 
       <div className="bg-slate-50 border rounded-xl p-4 space-y-1">
-        <p><strong>Plano:</strong> {contrato.plano || "-"} | <strong>Data:</strong> {formatarDataBR(contrato.dataContrato)} | <strong>Validade:</strong> {formatarDataBR(contrato.validadeAte)} | <strong>NF:</strong> {contrato.numeroNF || "-"}</p>
+        <p>
+          <strong>Plano:</strong> {contrato.plano || "-"} | <strong>Sessões:</strong> {numSessoes} | <strong>Data:</strong> {formatarDataBR(contrato.dataContrato)} | <strong>Validade:</strong> {formatarDataBR(contrato.validadeAte)} | <strong>NF:</strong> {contrato.numeroNF || "-"}
+        </p>
         <p><strong>Serviços:</strong> {contrato.servicos || "-"}</p>
-        <p><strong>Total:</strong> {formatarBRL(totalFinal)} | <strong>Pagamento:</strong> {contrato.formaPagamento} ({parcelas}x de {formatarBRL(valorParcela)})</p>
+        <p>
+          <strong>Subtotal:</strong> {formatarBRL(subtotal)} | <strong>Desconto:</strong> {formatarBRL(desconto)} | <strong>Total:</strong> {formatarBRL(totalFinal)} | <strong>Pagamento:</strong> {contrato.formaPagamento} ({parcelas}x de {formatarBRL(valorParcela)})
+        </p>
       </div>
 
       <div className="space-y-3 border rounded-xl p-4 bg-slate-50/60 text-[11.5px] leading-relaxed print:border-0 print:p-0">
@@ -586,17 +590,17 @@ function ContratoIntegralDocumento({
             onChangeContrato?.("aceiteTermos", marcado);
             onChangeContrato?.("dataHoraAssinatura", marcado ? contrato.dataHoraAssinatura || new Date().toLocaleString("pt-BR") : "");
           }}
-          className="mt-0.5 accent-teal-600"
+          className="mt-0.5 accent-teal-600 shrink-0"
         />
         <span className="text-[11px] text-teal-950 font-medium">Declaro que li o contrato na íntegra e que as informações da anamnese são verdadeiras.</span>
       </label>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="border rounded-xl p-3 bg-slate-50 space-y-2">
+        <div className="border rounded-xl p-3 bg-slate-50 space-y-2 min-w-0">
           <p className="font-semibold text-xs">Assinatura da Empresa (Fixa)</p>
           <img src={contrato.assinaturaEmpresa || ASSINATURA_EMPRESA_SVG} alt="Assinatura Befree" onError={handleAssinaturaFallback} className="w-full h-28 object-contain bg-white border rounded-lg" />
         </div>
-        <div className="space-y-2">
+        <div className="space-y-2 min-w-0">
           <p className="font-semibold text-xs">Assinatura do Contratante ({cliente?.nome || "Cliente"})</p>
           <SignaturePad value={contrato.assinaturaContrato} disabled={!podeAssinar} onChange={(sig) => onChangeContrato?.("assinaturaContrato", sig)} />
         </div>
@@ -704,9 +708,14 @@ function ViewContratoVenda({ clientes, pacotes }) {
 
   const atualizarContrato = (k, v) => setContrato((p) => ({ ...p, [k]: v }));
 
+  const numSessoes = Math.max(0, Number(contrato.numSessoes) || 0);
+  const valorUnitario = Math.max(0, Number(contrato.valorUnitario) || 0);
+  const desconto = Math.max(0, Number(contrato.desconto) || 0);
+  const totalCalculado = Math.max(0, numSessoes * valorUnitario - desconto);
+
   return (
-    <div className="space-y-5">
-      <div className="bg-white rounded-2xl border p-4 sm:p-5 space-y-4 shadow-sm print:hidden">
+    <div className="space-y-5 min-w-0">
+      <div className="bg-white rounded-2xl border p-4 sm:p-5 space-y-4 shadow-sm min-w-0 print:hidden">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-bold text-teal-800">Contrato e Venda</h2>
           <button type="button" onClick={() => { setPacoteSelecionadoId("novo"); setContrato({ ...criarContratoVazio(), dataContrato: toIsoLocal(new Date()), assinaturaEmpresa: ASSINATURA_EMPRESA_SVG }); }} className="px-3.5 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold flex items-center gap-1.5">
@@ -715,44 +724,96 @@ function ViewContratoVenda({ clientes, pacotes }) {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <input placeholder="Buscar cliente..." value={buscaCli} onChange={(e) => setBuscaCli(e.target.value)} className="border rounded-lg px-3 py-2" />
-          <select value={clienteId} onChange={(e) => setClienteId(e.target.value)} className="border rounded-lg px-3 py-2 bg-white">
-            {clientesFiltrados.map((c) => <option key={c.id} value={c.id}>{c.nome} {c.cpf ? `• ${c.cpf}` : ""}</option>)}
-          </select>
+          <div className="space-y-1 min-w-0">
+            <label className="block font-semibold text-slate-600">Buscar cliente</label>
+            <input placeholder="Nome, CPF ou celular..." value={buscaCli} onChange={(e) => setBuscaCli(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
+          </div>
+          <div className="space-y-1 min-w-0">
+            <label className="block font-semibold text-slate-600">Cliente selecionado</label>
+            <select value={clienteId} onChange={(e) => setClienteId(e.target.value)} className="w-full border rounded-lg px-3 py-2 bg-white">
+              {clientesFiltrados.map((c) => <option key={c.id} value={c.id}>{c.nome} {c.cpf ? `• ${c.cpf}` : ""}</option>)}
+            </select>
+          </div>
         </div>
 
         {clienteSelecionado && (
-          <select value={pacoteSelecionadoId} onChange={(e) => {
-            setPacoteSelecionadoId(e.target.value);
-            const alvo = pacotesDoCliente.find((p) => p.id === e.target.value);
-            setContrato({ ...criarContratoVazio(), ...(alvo?.contrato || {}), assinaturaEmpresa: ASSINATURA_EMPRESA_SVG });
-          }} className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-xs">
-            {pacotesDoCliente.map((p) => <option key={p.id} value={p.id}>{p.nome || p.contrato?.plano || "Pacote"}</option>)}
-            <option value="novo">+ Novo Pacote</option>
-          </select>
+          <div className="space-y-1 min-w-0">
+            <label className="block font-semibold text-slate-600 text-xs">Pacote do cliente</label>
+            <select value={pacoteSelecionadoId} onChange={(e) => {
+              setPacoteSelecionadoId(e.target.value);
+              const alvo = pacotesDoCliente.find((p) => p.id === e.target.value);
+              setContrato({ ...criarContratoVazio(), ...(alvo?.contrato || {}), assinaturaEmpresa: ASSINATURA_EMPRESA_SVG });
+            }} className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-xs">
+              {pacotesDoCliente.map((p) => <option key={p.id} value={p.id}>{p.nome || p.contrato?.plano || "Pacote"}</option>)}
+              <option value="novo">+ Novo Pacote</option>
+            </select>
+          </div>
         )}
 
         {pacotes.length > 0 && (
-          <select defaultValue="" onChange={(e) => {
-            const p = pacotes.find((x) => x.id === e.target.value);
-            if (p) setContrato((prev) => ({ ...prev, plano: p.nome || "", servicos: p.servicos || "", numSessoes: Number(p.numSessoes) || 1, valorUnitario: Number(p.valorUnitario) || 0 }));
-          }} className="w-full border border-teal-300 bg-teal-50/60 rounded-lg px-3 py-2 text-xs">
-            <option value="">— Preencher com pacote —</option>
-            {pacotes.map((p) => <option key={p.id} value={p.id}>{p.nome} ({p.numSessoes} sessões • {formatarBRL(p.valorUnitario)})</option>)}
-          </select>
+          <div className="space-y-1 min-w-0">
+            <label className="block font-semibold text-slate-600 text-xs">Modelo de pacote</label>
+            <select defaultValue="" onChange={(e) => {
+              const p = pacotes.find((x) => x.id === e.target.value);
+              if (p) setContrato((prev) => ({ ...prev, plano: p.nome || "", servicos: p.servicos || "", numSessoes: Number(p.numSessoes) || 1, valorUnitario: Number(p.valorUnitario) || 0 }));
+            }} className="w-full border border-teal-300 bg-teal-50/60 rounded-lg px-3 py-2 text-xs">
+              <option value="">— Preencher com pacote —</option>
+              {pacotes.map((p) => <option key={p.id} value={p.id}>{p.nome} ({p.numSessoes} sessões • {formatarBRL(p.valorUnitario)})</option>)}
+            </select>
+          </div>
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-          <input placeholder="Plano" value={contrato.plano} onChange={(e) => atualizarContrato("plano", e.target.value)} className="border rounded-lg px-3 py-2" />
-          <input type="date" value={contrato.dataContrato} onChange={(e) => atualizarContrato("dataContrato", e.target.value)} className="border rounded-lg px-3 py-2" />
-          <input type="date" value={contrato.validadeAte} onChange={(e) => atualizarContrato("validadeAte", e.target.value)} className="border rounded-lg px-3 py-2" />
-          <input placeholder="Serviços / Regiões" value={contrato.servicos} onChange={(e) => atualizarContrato("servicos", e.target.value)} className="sm:col-span-3 border rounded-lg px-3 py-2" />
-          <input type="number" min="0" value={contrato.numSessoes} onChange={(e) => atualizarContrato("numSessoes", e.target.value)} className="border rounded-lg px-3 py-2" />
-          <input type="number" min="0" step="0.01" value={contrato.valorUnitario} onChange={(e) => atualizarContrato("valorUnitario", e.target.value)} className="border rounded-lg px-3 py-2" />
-          <input type="number" min="0" step="0.01" value={contrato.desconto} onChange={(e) => atualizarContrato("desconto", e.target.value)} className="border rounded-lg px-3 py-2" />
-          <select value={contrato.formaPagamento} onChange={(e) => atualizarContrato("formaPagamento", e.target.value)} className="border rounded-lg px-3 py-2 bg-white">{FORMAS_PAGAMENTO.map((fp) => <option key={fp}>{fp}</option>)}</select>
-          <input type="number" min="1" value={contrato.parcelas} onChange={(e) => atualizarContrato("parcelas", e.target.value)} className="border rounded-lg px-3 py-2" />
-          <input placeholder="Nº Nota Fiscal" value={contrato.numeroNF || ""} onChange={(e) => atualizarContrato("numeroNF", e.target.value)} className="border rounded-lg px-3 py-2" />
+          <div className="space-y-1 min-w-0">
+            <label className="block font-semibold text-slate-600">Plano</label>
+            <input placeholder="Ex.: Pass2" value={contrato.plano} onChange={(e) => atualizarContrato("plano", e.target.value)} className="w-full border rounded-lg px-3 py-2" />
+          </div>
+          <div className="space-y-1 min-w-0">
+            <label className="block font-semibold text-slate-600">Data do Contrato</label>
+            <input type="date" value={contrato.dataContrato} onChange={(e) => atualizarContrato("dataContrato", e.target.value)} className="w-full border rounded-lg px-3 py-2" />
+          </div>
+          <div className="space-y-1 min-w-0">
+            <label className="block font-semibold text-slate-600">Validade Até</label>
+            <input type="date" value={contrato.validadeAte} onChange={(e) => atualizarContrato("validadeAte", e.target.value)} className="w-full border rounded-lg px-3 py-2" />
+          </div>
+
+          <div className="sm:col-span-3 space-y-1 min-w-0">
+            <label className="block font-semibold text-slate-600">Serviços / Regiões</label>
+            <input placeholder="Ex.: Axila, perianal" value={contrato.servicos} onChange={(e) => atualizarContrato("servicos", e.target.value)} className="w-full border rounded-lg px-3 py-2" />
+          </div>
+
+          <div className="space-y-1 min-w-0">
+            <label className="block font-semibold text-slate-600">Nº de Sessões</label>
+            <input type="number" min="0" value={contrato.numSessoes} onChange={(e) => atualizarContrato("numSessoes", e.target.value === "" ? "" : Math.max(0, Number(e.target.value)))} className="w-full border rounded-lg px-3 py-2" />
+          </div>
+          <div className="space-y-1 min-w-0">
+            <label className="block font-semibold text-slate-600">Valor por Sessão (R$)</label>
+            <input type="number" min="0" step="0.01" value={contrato.valorUnitario} onChange={(e) => atualizarContrato("valorUnitario", e.target.value === "" ? "" : Math.max(0, Number(e.target.value)))} className="w-full border rounded-lg px-3 py-2" />
+          </div>
+          <div className="space-y-1 min-w-0">
+            <label className="block font-semibold text-slate-600">Desconto (R$)</label>
+            <input type="number" min="0" step="0.01" value={contrato.desconto} onChange={(e) => atualizarContrato("desconto", e.target.value === "" ? "" : Math.max(0, Number(e.target.value)))} className="w-full border rounded-lg px-3 py-2" />
+          </div>
+
+          <div className="space-y-1 min-w-0">
+            <label className="block font-semibold text-slate-600">Forma de Pagamento</label>
+            <select value={contrato.formaPagamento} onChange={(e) => atualizarContrato("formaPagamento", e.target.value)} className="w-full border rounded-lg px-3 py-2 bg-white">{FORMAS_PAGAMENTO.map((fp) => <option key={fp}>{fp}</option>)}</select>
+          </div>
+          <div className="space-y-1 min-w-0">
+            <label className="block font-semibold text-slate-600">Parcelas</label>
+            <input type="number" min="1" value={contrato.parcelas} onChange={(e) => atualizarContrato("parcelas", e.target.value === "" ? 1 : Math.max(1, Number(e.target.value)))} className="w-full border rounded-lg px-3 py-2" />
+          </div>
+          <div className="space-y-1 min-w-0">
+            <label className="block font-semibold text-slate-600">Nº Nota Fiscal</label>
+            <input placeholder="Opcional" value={contrato.numeroNF || ""} onChange={(e) => atualizarContrato("numeroNF", e.target.value)} className="w-full border rounded-lg px-3 py-2" />
+          </div>
+        </div>
+
+        <div className="rounded-xl bg-teal-50 border border-teal-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-teal-900">
+            Resumo: {numSessoes} sessões × {formatarBRL(valorUnitario)} − desc. {formatarBRL(desconto)}
+          </span>
+          <span className="font-bold text-sm text-teal-950">Total: {formatarBRL(totalCalculado)}</span>
         </div>
       </div>
 
@@ -763,12 +824,12 @@ function ViewContratoVenda({ clientes, pacotes }) {
           setSalvando(true);
           try {
             const idFinal = pacoteSelecionadoId && pacoteSelecionadoId !== "novo" ? pacoteSelecionadoId : `pct-${Date.now()}`;
-            const payloadContrato = { ...contrato, assinaturaEmpresa: ASSINATURA_EMPRESA_SVG };
+            const payloadContrato = { ...contrato, numSessoes, valorUnitario, desconto, assinaturaEmpresa: ASSINATURA_EMPRESA_SVG };
             const listaAtual = obterPacotesCliente(clienteSelecionado);
             const novaLista = listaAtual.some((p) => p.id === idFinal)
               ? listaAtual.map((p) => (p.id === idFinal ? { ...p, nome: payloadContrato.plano || p.nome, contrato: payloadContrato } : p))
               : [{ id: idFinal, nome: payloadContrato.plano || "Novo Pacote", contrato: payloadContrato, sessoesRealizadas: [], criadoEm: payloadContrato.dataContrato || toIsoLocal(new Date()) }, ...listaAtual];
-            const totalVenda = Math.max(0, (Number(contrato.numSessoes) || 0) * (Number(contrato.valorUnitario) || 0) - (Number(contrato.desconto) || 0));
+            const totalVenda = totalCalculado;
             await updateDoc(doc(db, "clientes", clienteSelecionado.id), { pacotesCliente: novaLista, pacoteAtivoId: idFinal, contrato: payloadContrato, crmStatus: contrato.assinaturaContrato ? "Fechado" : clienteSelecionado.crmStatus || "Orçamento Enviado", atualizadoEm: serverTimestamp() });
             await addDoc(collection(db, "vendas_contratos"), { clienteId: clienteSelecionado.id, pacoteId: idFinal, clienteNome: clienteSelecionado.nome, cpf: clienteSelecionado.cpf || "", totalVenda, contrato: payloadContrato, criadoEm: serverTimestamp() });
             alert("Venda e contrato salvos!");
@@ -779,7 +840,7 @@ function ViewContratoVenda({ clientes, pacotes }) {
       {historicoVendas.length > 0 && (
         <div className="bg-white rounded-2xl border p-4 space-y-2 text-xs print:hidden">
           <h3 className="font-bold text-slate-800">Vendas Registradas</h3>
-          <div className="divide-y">{historicoVendas.slice(0, 10).map((v) => <div key={v.id} className="py-2 flex justify-between"><span><strong>{v.clienteNome}</strong> • {v.contrato?.plano || "Pacote"}</span><span className="font-bold text-teal-800">{formatarBRL(v.totalVenda)}</span></div>)}</div>
+          <div className="divide-y">{historicoVendas.slice(0, 10).map((v) => <div key={v.id} className="py-2 flex justify-between gap-2"><span><strong>{v.clienteNome}</strong> • {v.contrato?.plano || "Pacote"} • {Number(v.contrato?.numSessoes) || 0} sessões</span><span className="font-bold text-teal-800 shrink-0">{formatarBRL(v.totalVenda)}</span></div>)}</div>
         </div>
       )}
     </div>
@@ -2249,7 +2310,7 @@ export default function App() {
   const clientesFiltrados = clientes.filter((c) => `${c.nome} ${c.cpf} ${c.celular}`.toLowerCase().includes(busca.toLowerCase())).sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt-BR"));
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-slate-50 overflow-x-hidden">
       <header className="bg-white border-b sticky top-0 z-20 print:hidden">
         <div className="max-w-7xl mx-auto px-4 py-3 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2266,7 +2327,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 py-5">
+      <main className="max-w-7xl mx-auto px-4 py-5 min-w-0">
         {abaAtiva === "agenda" && <ViewAgenda clientes={clientes} atendentes={atendentes} />}
         {abaAtiva === "contrato_venda" && <ViewContratoVenda clientes={clientes} pacotes={pacotes} />}
         {abaAtiva === "acrescentar_pacote" && <ViewAcrescentarPacote clientes={clientes} userEmail={user.email} />}
