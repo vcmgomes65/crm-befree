@@ -1924,7 +1924,7 @@ function ViewRelatorios({ clientes }) {
 
   useEffect(() => {
     const u1 = onSnapshot(query(collection(db, "agendamentos"), orderBy("data", "asc")), (s) => setAgendamentosRel(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
-    const u2 = onSnapshot(query(collection(db, "vendas_contratos"), orderBy("criadoEm", "desc")), (s) => setVendasDocs(s.docs.map((d) => ({ id: d.id, ...d.data() })))));
+    const u2 = onSnapshot(query(collection(db, "vendas_contratos"), orderBy("criadoEm", "desc")), (s) => setVendasDocs(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     return () => { u1(); u2(); };
   }, []);
 
