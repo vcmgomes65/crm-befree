@@ -339,6 +339,7 @@ const consolidarClientesDuplicados = (lista = []) => {
 
     return {
       ...principal,
+      dataNasc: principal.dataNasc || docsGrupo.find((d) => d.dataNasc)?.dataNasc || "",
       cpf: principal.cpf || docsGrupo.find((d) => soDigitos(d.cpf).length >= 11)?.cpf || "",
       celular: principal.celular || docsGrupo.find((d) => soDigitos(d.celular).length >= 8)?.celular || "",
       email: principal.email || docsGrupo.find((d) => d.email)?.email || "",
@@ -1593,8 +1594,12 @@ function FormularioAnamnese({ dados, setDados, onSave, salvando, modoPublico = f
         {aba === 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
             <input required placeholder="Nome *" value={dados.nome || ""} onChange={(e) => setDados({ ...dados, nome: e.target.value })} className="sm:col-span-6 border rounded-lg px-3 py-2 text-sm" />
-            <input required placeholder="CPF *" value={dados.cpf || ""} onChange={(e) => setDados({ ...dados, cpf: e.target.value })} className="sm:col-span-3 border rounded-lg px-3 py-2 text-sm" />
-            <input required placeholder="Celular *" value={dados.celular || ""} onChange={(e) => setDados({ ...dados, celular: e.target.value })} className="sm:col-span-3 border rounded-lg px-3 py-2 text-sm" />
+            <input required placeholder="CPF *" value={dados.cpf || ""} onChange={(e) => setDados({ ...dados, cpf: e.target.value })} className="sm:col-span-2 border rounded-lg px-3 py-2 text-sm" />
+            <input required placeholder="Celular *" value={dados.celular || ""} onChange={(e) => setDados({ ...dados, celular: e.target.value })} className="sm:col-span-2 border rounded-lg px-3 py-2 text-sm" />
+            <div className="sm:col-span-2 space-y-1">
+              <label className="block text-[10px] font-semibold text-slate-500">Data de Nascimento</label>
+              <input type="date" value={dados.dataNasc || ""} onChange={(e) => setDados({ ...dados, dataNasc: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm bg-white" />
+            </div>
             <input placeholder="E-mail" value={dados.email || ""} onChange={(e) => setDados({ ...dados, email: e.target.value })} className="sm:col-span-6 border rounded-lg px-3 py-2 text-sm" />
             <input placeholder="Endereço" value={dados.endereco || ""} onChange={(e) => setDados({ ...dados, endereco: e.target.value })} className="sm:col-span-4 border rounded-lg px-3 py-2 text-sm" />
             <input placeholder="Nº" value={dados.numero || ""} onChange={(e) => setDados({ ...dados, numero: e.target.value })} className="sm:col-span-2 border rounded-lg px-3 py-2 text-sm" />
@@ -3001,6 +3006,7 @@ export default function App() {
       for (const c of grupos) {
         const extras = (c.idsMesclados || []).filter((id) => id !== c.id);
         await updateDoc(doc(db, "clientes", c.id), {
+          dataNasc: c.dataNasc || "",
           cpf: c.cpf || "",
           celular: c.celular || "",
           email: c.email || "",
@@ -3150,6 +3156,9 @@ export default function App() {
                       <div>
                         <p className="font-bold text-sm text-slate-800">{c.nome}</p>
                         <p className="text-xs text-slate-500">{c.cpf || "Sem CPF"} • {c.celular}</p>
+                        {c.dataNasc && (
+                          <p className="text-[11px] text-slate-500">Nasc.: {formatarDataBR(c.dataNasc)}</p>
+                        )}
                         {pacotesCli.length > 0 && <p className="text-[11px] text-teal-800 font-medium mt-1">{pacotesCli.length} pacote(s) • Ativo: {ativo?.nome || ativo?.contrato?.plano || "Pacote"}</p>}
                         {temAssinado && (
                           <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
