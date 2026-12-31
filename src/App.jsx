@@ -1486,19 +1486,123 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], userEmail = "
       )}
 
       {sub === "importar_csv" && (
-        <div className="bg-white rounded-2xl border p-5">
-          <input ref={inputCsvRef} type="file" accept=".csv" className="hidden" onChange={async (e) => {
-            const file = e.target.files?.[0]; if (!file) return;
-            const linhas = (await file.text()).split(/\r?\n/).filter((l) => l.trim());
-            const sep = linhas[0]?.includes(";") ? ";" : ",";
-            for (let i = 1; i < linhas.length; i++) {
-              const [nome, cpf, email, celular, cidade] = linhas[i].split(sep).map((v) => v.replace(/^"|"$/g, "").trim());
-              if (!nome) continue;
-              await addDoc(collection(db, "clientes"), { ...criarFormularioVazio(), nome, cpf: cpf || "", email: email || "", celular: celular || "", cidade: cidade || "Mamanguape", criadoEm: serverTimestamp() });
-            }
-            setFeedback("Clientes importados."); e.target.value = "";
-          }} />
-          <button type="button" onClick={() => inputCsvRef.current?.click()} className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold">Selecionar CSV de Clientes</button>
+        <div className="bg-white rounded-2xl border p-5 space-y-3">
+          <p className="text-slate-600">
+            Importa o CSV por <strong>merge</strong>: cruza por CPF ou telefone e preenche apenas <strong>dataNasc</strong>, <strong>cpf</strong>, <strong>email</strong>, <strong>endereco</strong>, <strong>numero</strong>, <strong>bairro</strong>, <strong>cidade</strong> e <strong>cep</strong> onde estiverem vazios no Firestore.
+          </p>
+          <input
+            ref={inputCsvRef}
+            type="file"
+            accept=".csv"
+            className="hidden"
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              const texto = await file.text();
+              const linhas = texto.split(/\r?\n/).filter((l) => l.trim());
+              if (linhas.length < 2) return;
+              const sep = linhas[0].includes(";") ? ";" : ",";
+              const splitCsv = (l) =>
+                l
+                  .split(new RegExp(`${sep}(?=(?:[^"]*"[^"]*")*[^"]*$)`, "g"))
+                  .map((v) => v.replace(/^"|"$/g, "").trim());
+
+              const headers = splitCsv(linhas[0]).map((h) => normalizarTexto(h));
+              const idx = (nomes) => headers.findIndex((h) => nomes.some((n) => h.includes(n)));
+              const iNome = idx(["nome"]);
+              const iFone = idx(["telefone", "celular"]);
+              const iEmail = idx(["email"]);
+              const iNasc = idx(["nascimento", "datanasc"]);
+              const iCpf = idx(["cpf"]);
+              const iEnd = idx(["endereco"]);
+              const iNum = idx(["numero"]);
+              const iBairro = idx(["bairro"]);
+              const iCidade = idx(["cidade"]);
+              const iCep = idx(["cep"]);
+
+              const mapaCpf = new Map();
+              const mapaFone = new Map();
+              const mapaNome = new Map();
+              for (const c of clientes) {
+                const cCpf = soDigitos(c.cpf);
+                const cFone = soDigitos(c.celular);
+                const cNome = normalizarTexto(c.nome);
+                if (cCpf.length === 11) mapaCpf.set(cCpf, c);
+                if (cFone.length >= 8) mapaFone.set(cFone, c);
+                if (cNome) mapaNome.set(cNome, c);
+              }
+
+              let atualizados = 0;
+              let criados = 0;
+
+              for (let i = 1; i < linhas.length; i++) {
+                const cols = splitCsv(linhas[i]);
+                const nome = (iNome >= 0 ? cols[iNome] : "") || "";
+                if (!nome) continue;
+                const celular = (iFone >= 0 ? cols[iFone] : "") || "";
+                const email = (iEmail >= 0 ? cols[iEmail] : "") || "";
+                const dataNasc = normalizarDataIso(iNasc >= 0 ? cols[iNasc] : "") || "";
+                const cpf = (iCpf >= 0 ? cols[iCpf] : "") || "";
+                const endereco = (iEnd >= 0 ? cols[iEnd] : "") || "";
+                const numero = (iNum >= 0 ? cols[iNum] : "") || "";
+                const bairro = (iBairro >= 0 ? cols[iBairro] : "") || "";
+                const cidade = (iCidade >= 0 ? cols[iCidade] : "") || "Mamanguape";
+                const cep = (iCep >= 0 ? cols[iCep] : "") || "";
+
+                const existente =
+                  mapaCpf.get(soDigitos(cpf)) ||
+                  mapaFone.get(soDigitos(celular)) ||
+                  mapaNome.get(normalizarTexto(nome)) ||
+                  null;
+
+                if (existente) {
+                  const patch = {};
+                  if (!soDigitos(existente.cpf) && soDigitos(cpf).length === 11) patch.cpf = cpf;
+                  if (!normalizarDataIso(existente.dataNasc) && dataNasc) patch.dataNasc = dataNasc;
+                  if (!(existente.email || "").trim() && email) patch.email = email;
+                  if (!(existente.endereco || "").trim() && endereco) patch.endereco = endereco;
+                  if (!(existente.numero || "").trim() && numero) patch.numero = numero;
+                  if (!(existente.bairro || "").trim() && bairro) patch.bairro = bairro;
+                  if (!(existente.cidade || "").trim() && cidade) patch.cidade = cidade;
+                  if (!soDigitos(existente.cep) && soDigitos(cep)) patch.cep = cep;
+                  if (!soDigitos(existente.celular) && soDigitos(celular)) patch.celular = celular;
+
+                  if (Object.keys(patch).length > 0) {
+                    patch.atualizadoEm = serverTimestamp();
+                    await updateDoc(doc(db, "clientes", existente.id), patch);
+                    atualizados++;
+                  }
+                } else {
+                  await addDoc(collection(db, "clientes"), {
+                    ...criarFormularioVazio(),
+                    nome,
+                    cpf,
+                    celular,
+                    email,
+                    dataNasc,
+                    endereco,
+                    numero,
+                    bairro,
+                    cidade,
+                    cep,
+                    criadoEm: serverTimestamp(),
+                    atualizadoEm: serverTimestamp(),
+                  });
+                  criados++;
+                }
+              }
+
+              setFeedback(`Merge concluído: ${atualizados} ficha(s) atualizada(s), ${criados} nova(s) criada(s).`);
+              e.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => inputCsvRef.current?.click()}
+            className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold"
+          >
+            Selecionar CSV para Merge (clientes_merge_befree.csv)
+          </button>
         </div>
       )}
 
