@@ -50,6 +50,7 @@ import {
   RotateCcw,
   PackagePlus,
   Cpu,
+  Merge,
 } from "lucide-react";
 
 const firebaseConfig = {
@@ -259,6 +260,95 @@ const obterPacotesCliente = (cliente) => {
       criadoEm: ct.dataContrato || new Date().toISOString().split("T")[0],
     },
   ];
+};
+
+const chavePessoaCliente = (cliente) => {
+  const cpfDig = soDigitos(cliente?.cpf || "");
+  if (cpfDig.length >= 11) return `cpf:${cpfDig}`;
+  const nomeNorm = normalizarTexto(cliente?.nome || "");
+  const foneDig = soDigitos(cliente?.celular || "");
+  if (nomeNorm && foneDig.length >= 8) return `nf:${nomeNorm}|${foneDig}`;
+  if (nomeNorm) return `n:${nomeNorm}`;
+  return `id:${cliente?.id || ""}`;
+};
+
+const consolidarClientesDuplicados = (lista = []) => {
+  const grupos = new Map();
+  const ordem = [];
+
+  for (const c of lista) {
+    if (!c?.id) continue;
+    const chave = chavePessoaCliente(c);
+    if (!grupos.has(chave)) {
+      grupos.set(chave, []);
+      ordem.push(chave);
+    }
+    grupos.get(chave).push(c);
+  }
+
+  return ordem.map((chave) => {
+    const docsGrupo = grupos.get(chave);
+    if (docsGrupo.length === 1) {
+      const unico = docsGrupo[0];
+      return { ...unico, idsMesclados: [unico.id] };
+    }
+
+    const principal = [...docsGrupo].sort((a, b) => {
+      const pacA = obterPacotesCliente(a).length;
+      const pacB = obterPacotesCliente(b).length;
+      if (pacB !== pacA) return pacB - pacA;
+      const cpfA = soDigitos(a.cpf).length;
+      const cpfB = soDigitos(b.cpf).length;
+      if (cpfB !== cpfA) return cpfB - cpfA;
+      return String(a.id).localeCompare(String(b.id));
+    })[0];
+
+    const pacotesMap = new Map();
+    for (const d of docsGrupo) {
+      const listaPac = obterPacotesCliente(d);
+      for (const pct of listaPac) {
+        const keyPac = pct.id || `${pct.nome || "pct"}_${pct.contrato?.dataContrato || ""}`;
+        if (!pacotesMap.has(keyPac)) {
+          pacotesMap.set(keyPac, {
+            ...pct,
+            id: pct.id || keyPac,
+            sessoesRealizadas: [...(pct.sessoesRealizadas || [])],
+          });
+        } else {
+          const existente = pacotesMap.get(keyPac);
+          const sessIds = new Set((existente.sessoesRealizadas || []).map((s, i) => s.id || `${s.data}_${s.regiao}_${i}`));
+          for (const s of pct.sessoesRealizadas || []) {
+            const sKey = s.id || `${s.data}_${s.regiao}`;
+            if (!sessIds.has(sKey)) {
+              existente.sessoesRealizadas.push(s);
+              sessIds.add(sKey);
+            }
+          }
+          if (!existente.contrato?.assinaturaContrato && pct.contrato?.assinaturaContrato) {
+            existente.contrato = { ...existente.contrato, ...pct.contrato };
+          }
+        }
+      }
+    }
+
+    const pacotesConsolidados = Array.from(pacotesMap.values());
+    const ativo =
+      pacotesConsolidados.find((p) => p.id === principal.pacoteAtivoId) ||
+      pacotesConsolidados[0] ||
+      null;
+
+    return {
+      ...principal,
+      cpf: principal.cpf || docsGrupo.find((d) => soDigitos(d.cpf).length >= 11)?.cpf || "",
+      celular: principal.celular || docsGrupo.find((d) => soDigitos(d.celular).length >= 8)?.celular || "",
+      email: principal.email || docsGrupo.find((d) => d.email)?.email || "",
+      pacotesCliente: pacotesConsolidados,
+      pacoteAtivoId: ativo?.id || principal.pacoteAtivoId || "",
+      contrato: ativo?.contrato || principal.contrato || criarContratoVazio(),
+      sessoesRealizadas: ativo?.sessoesRealizadas || principal.sessoesRealizadas || [],
+      idsMesclados: docsGrupo.map((d) => d.id),
+    };
+  });
 };
 
 const obterPacoteAtivo = (cliente) => {
@@ -2138,7 +2228,7 @@ function ViewRelatorios({ clientes }) {
         "contrato.numeroNF": novoNumeroNF,
         atualizadoEm: serverTimestamp(),
       });
-      const cli = clientes.find((c) => c.id === venda.clienteId);
+      const cli = clientes.find((c) => c.id === venda.clienteId || (c.idsMesclados || []).includes(venda.clienteId));
       if (cli) {
         const listaAtual = obterPacotesCliente(cli);
         const alvoId = venda.pacoteId || cli.pacoteAtivoId || listaAtual[0]?.id;
@@ -2216,36 +2306,49 @@ function ViewRelatorios({ clientes }) {
   const clientesSemPacotes = useMemo(() => {
     void refreshSemPacotesTick;
     const termo = normalizarTexto(buscaSemPacotes);
-    return clientes
-      .filter((c) => !termo || normalizarTexto(`${c.nome} ${c.cpf} ${c.celular}`).includes(termo))
-      .map((c) => {
-        const pacotesCli = obterPacotesCliente(c);
-        const temPacoteValido = pacotesCli.some((pct) => {
-          const comp = Number(pct.contrato?.numSessoes) || 0;
-          const usadas = (pct.sessoesRealizadas || []).reduce((a, s) => a + (Number(s?.sessoesAbatidas) || 1), 0);
-          const validade = normalizarDataIso(pct.contrato?.validadeAte);
-          const expirado = validade ? validade < hoje : false;
-          return comp > usadas && !expirado;
-        });
-        if (temPacoteValido) return null;
-        const motivo = pacotesCli.length === 0 ? "Sem nenhum pacote" : "Pacote(s) vencido(s) ou esgotado(s)";
-        return { ...c, motivo };
-      })
-      .filter(Boolean);
+    const vistos = new Set();
+    const resultado = [];
+
+    for (const c of clientes) {
+      if (termo && !normalizarTexto(`${c.nome} ${c.cpf} ${c.celular}`).includes(termo)) continue;
+      const pacotesCli = obterPacotesCliente(c);
+      const temPacoteValido = pacotesCli.some((pct) => {
+        const comp = Number(pct.contrato?.numSessoes) || 0;
+        const usadas = (pct.sessoesRealizadas || []).reduce((a, s) => a + (Number(s?.sessoesAbatidas) || 1), 0);
+        const validade = normalizarDataIso(pct.contrato?.validadeAte);
+        const expirado = validade ? validade < hoje : false;
+        return comp > usadas && !expirado;
+      });
+      if (temPacoteValido) continue;
+
+      const chavePessoa = chavePessoaCliente(c);
+      if (vistos.has(chavePessoa)) continue;
+      vistos.add(chavePessoa);
+
+      const motivo = pacotesCli.length === 0 ? "Sem nenhum pacote" : "Pacote(s) vencido(s) ou esgotado(s)";
+      resultado.push({ ...c, motivo });
+    }
+    return resultado.sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt-BR"));
   }, [clientes, buscaSemPacotes, hoje, refreshSemPacotesTick]);
 
   const clientesComPacotesAVencer = useMemo(() => {
     const termo = normalizarTexto(buscaAVencer);
     const itens = [];
+    const vistos = new Set();
     for (const c of clientes) {
       if (termo && !normalizarTexto(`${c.nome} ${c.cpf} ${c.celular}`).includes(termo)) continue;
+      const chavePessoa = chavePessoaCliente(c);
       for (const pct of obterPacotesCliente(c)) {
         const validade = normalizarDataIso(pct.contrato?.validadeAte);
         if (!validade || validade.slice(0, 7) !== mesAtual) continue;
+        const chaveItem = `${chavePessoa}|${pct.id || pct.nome || "pct"}|${validade}`;
+        if (vistos.has(chaveItem)) continue;
+        vistos.add(chaveItem);
+
         const comp = Number(pct.contrato?.numSessoes) || 0;
         const usadas = (pct.sessoesRealizadas || []).reduce((a, s) => a + (Number(s?.sessoesAbatidas) || 1), 0);
         itens.push({
-          chave: `${c.id}-${pct.id}`,
+          chave: chaveItem,
           clienteId: c.id,
           nome: c.nome,
           celular: c.celular,
@@ -2271,20 +2374,32 @@ function ViewRelatorios({ clientes }) {
     const nomesAgendados = new Set(ativosFuturos.map((a) => normalizarTexto(a.clienteNome || "")).filter(Boolean));
     const fonesAgendados = new Set(ativosFuturos.map((a) => soDigitos(a.celular || "")).filter((d) => d.length >= 8));
 
-    return clientes.filter((c) => {
+    const vistos = new Set();
+    const resultado = [];
+
+    for (const c of clientes) {
+      const idsCli = c.idsMesclados || [c.id];
       const foneCli = soDigitos(c.celular || "");
       const jaAgendado =
-        idsAgendados.has(c.id) ||
+        idsCli.some((id) => idsAgendados.has(id)) ||
         nomesAgendados.has(normalizarTexto(c.nome || "")) ||
         (foneCli.length >= 8 && fonesAgendados.has(foneCli));
-      if (jaAgendado) return false;
+      if (jaAgendado) continue;
 
-      return obterPacotesCliente(c).some((pct) => {
+      const temPacoteValido = obterPacotesCliente(c).some((pct) => {
         const comp = Number(pct.contrato?.numSessoes) || 0;
         const us = (pct.sessoesRealizadas || []).reduce((a, s) => a + (Number(s?.sessoesAbatidas) || 1), 0);
         return comp > us && !isPlanoExpirado(pct.contrato?.validadeAte);
       });
-    });
+      if (!temPacoteValido) continue;
+
+      const chavePessoa = chavePessoaCliente(c);
+      if (vistos.has(chavePessoa)) continue;
+      vistos.add(chavePessoa);
+      resultado.push(c);
+    }
+
+    return resultado.sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt-BR"));
   }, [clientes, agendamentosRel, hoje, refreshAgendaTick]);
 
   const salvarEdicaoSessao = async (e) => {
@@ -2772,7 +2887,7 @@ export default function App() {
   const [modoContratoPacoteId, setModoContratoPacoteId] = useState(params.get("modo") === "contrato" ? params.get("pacoteId") || "" : "");
   const [enviadoPublico, setEnviadoPublico] = useState(false);
   const [abaAtiva, setAbaAtiva] = useState("agenda");
-  const [clientes, setClientes] = useState([]);
+  const [clientesBrutos, setClientesBrutos] = useState([]);
   const [pacotes, setPacotes] = useState([]);
   const [atendentes, setAtendentes] = useState([]);
   const [movimentacoesCaixa, setMovimentacoesCaixa] = useState([]);
@@ -2785,9 +2900,15 @@ export default function App() {
   const [editandoId, setEditandoId] = useState(null);
   const [formDados, setFormDados] = useState(criarFormularioVazio());
   const [salvando, setSalvando] = useState(false);
+  const [mesclando, setMesclando] = useState(false);
   const [copiado, setCopiado] = useState(false);
 
   const isAdmin = (user?.email || "").trim().toLowerCase() === EMAIL_ADMIN;
+  const clientes = useMemo(() => consolidarClientesDuplicados(clientesBrutos), [clientesBrutos]);
+  const gruposDuplicadosQtd = useMemo(
+    () => clientes.filter((c) => (c.idsMesclados?.length || 1) > 1).length,
+    [clientes]
+  );
 
   useEffect(() => onAuthStateChanged(auth, (u) => { setUser(u); setCarregandoAuth(false); }), []);
   useEffect(() => {
@@ -2796,7 +2917,7 @@ export default function App() {
   }, [user, isAdmin, abaAtiva]);
   useEffect(() => {
     if (!user || modoCliente || modoContratoId) return;
-    const unsubC = onSnapshot(query(collection(db, "clientes"), orderBy("criadoEm", "desc")), (s) => setClientes(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
+    const unsubC = onSnapshot(query(collection(db, "clientes"), orderBy("criadoEm", "desc")), (s) => setClientesBrutos(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     const unsubP = onSnapshot(query(collection(db, "pacotes"), orderBy("criadoEm", "desc")), (s) => setPacotes(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     const unsubA = onSnapshot(query(collection(db, "atendentes"), orderBy("criadoEm", "desc")), (s) => setAtendentes(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     const unsubX = onSnapshot(query(collection(db, "caixa"), orderBy("criadoEm", "desc")), (s) => setMovimentacoesCaixa(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
@@ -2865,7 +2986,39 @@ export default function App() {
 
   const cpfJaExiste = (cpf, ignorarId = null) => {
     const dig = soDigitos(cpf);
-    return Boolean(dig) && clientes.some((c) => c.id !== ignorarId && soDigitos(c.cpf) === dig);
+    return Boolean(dig) && clientesBrutos.some((c) => c.id !== ignorarId && soDigitos(c.cpf) === dig);
+  };
+
+  const mesclarDuplicadosNoFirestore = async () => {
+    if (mesclando) return;
+    const grupos = clientes.filter((c) => (c.idsMesclados?.length || 1) > 1);
+    if (!grupos.length) return alert("Não há fichas duplicadas para mesclar.");
+    if (!window.confirm(`Mesclar ${grupos.length} cliente(s) duplicada(s), reunindo todos os pacotes numa única ficha e removendo as cópias extras?`)) return;
+
+    setMesclando(true);
+    try {
+      let removidos = 0;
+      for (const c of grupos) {
+        const extras = (c.idsMesclados || []).filter((id) => id !== c.id);
+        await updateDoc(doc(db, "clientes", c.id), {
+          cpf: c.cpf || "",
+          celular: c.celular || "",
+          email: c.email || "",
+          pacotesCliente: c.pacotesCliente || [],
+          pacoteAtivoId: c.pacoteAtivoId || "",
+          contrato: c.contrato || criarContratoVazio(),
+          sessoesRealizadas: c.sessoesRealizadas || [],
+          atualizadoEm: serverTimestamp(),
+        });
+        for (const extraId of extras) {
+          await deleteDoc(doc(db, "clientes", extraId));
+          removidos++;
+        }
+      }
+      alert(`Concluído! ${grupos.length} cliente(s) consolidados e ${removidos} ficha(s) duplicada(s) removida(s).`);
+    } finally {
+      setMesclando(false);
+    }
   };
 
   const handleLogin = async (e) => {
@@ -2965,7 +3118,23 @@ export default function App() {
         {abaAtiva === "admin" && isAdmin && <ViewAdmin clientes={clientes} pacotes={pacotes} atendentes={atendentes} userEmail={user.email} />}
         {abaAtiva === "clientes" && (
           <div className="space-y-4">
-            <div className="relative"><Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" /><input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nome, CPF ou celular..." className="w-full bg-white border rounded-xl pl-9 pr-3 py-2 text-sm" /></div>
+            <div className="flex flex-wrap gap-2 items-center">
+              <div className="relative flex-1 min-w-[220px]">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nome, CPF ou celular..." className="w-full bg-white border rounded-xl pl-9 pr-3 py-2 text-sm" />
+              </div>
+              {gruposDuplicadosQtd > 0 && (
+                <button
+                  type="button"
+                  disabled={mesclando}
+                  onClick={mesclarDuplicadosNoFirestore}
+                  className="px-3.5 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold flex items-center gap-1.5 hover:bg-amber-700 disabled:opacity-50"
+                >
+                  <Merge className="w-4 h-4" />
+                  {mesclando ? "Mesclando..." : `Mesclar duplicados (${gruposDuplicadosQtd})`}
+                </button>
+              )}
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {clientesFiltrados.map((c) => {
                 const pacotesCli = obterPacotesCliente(c);
