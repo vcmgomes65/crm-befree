@@ -2317,6 +2317,7 @@ function ViewRelatorios({ clientes }) {
   const [dataFim, setDataFim] = useState(ivMes.fim);
   const [buscaSessoes, setBuscaSessoes] = useState("");
   const [buscaPorCliente, setBuscaPorCliente] = useState("");
+  const [buscaTodosPacotes, setBuscaTodosPacotes] = useState("");
   const [buscaSemPacotes, setBuscaSemPacotes] = useState("");
   const [buscaAVencer, setBuscaAVencer] = useState("");
   const [refreshSemPacotesTick, setRefreshSemPacotesTick] = useState(0);
@@ -2329,9 +2330,12 @@ function ViewRelatorios({ clientes }) {
   );
   const [agendamentosRel, setAgendamentosRel] = useState([]);
   const [vendasDocs, setVendasDocs] = useState([]);
+  const [acrescimosDocs, setAcrescimosDocs] = useState([]);
   const [nfDrafts, setNfDrafts] = useState({});
   const [salvandoNfId, setSalvandoNfId] = useState("");
   const [sessaoEditModal, setSessaoEditModal] = useState(null);
+  const [pacoteEditModal, setPacoteEditModal] = useState(null);
+  const [salvandoPacoteEdit, setSalvandoPacoteEdit] = useState(false);
 
   useEffect(() => {
     const u1 = onSnapshot(query(collection(db, "agendamentos"), orderBy("data", "asc")), (s) => {
@@ -2349,7 +2353,10 @@ function ViewRelatorios({ clientes }) {
         return next;
       });
     });
-    return () => { u1(); u2(); };
+    const u3 = onSnapshot(query(collection(db, "acrescimos_pacotes"), orderBy("data", "desc")), (s) => {
+      setAcrescimosDocs(s.docs.map((d) => ({ id: d.id, ...d.data() })));
+    });
+    return () => { u1(); u2(); u3(); };
   }, []);
 
   const salvarNotaFiscalVenda = async (venda) => {
@@ -2435,6 +2442,99 @@ function ViewRelatorios({ clientes }) {
       }))
       .filter((c) => c.pacotes.length > 0);
   }, [clientes, buscaPorCliente, dataInicio, dataFim]);
+
+  const clientesComTodosPacotes = useMemo(() => {
+    const termo = normalizarTexto(buscaTodosPacotes);
+    return [...clientes]
+      .sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt-BR"))
+      .filter((c) => !termo || normalizarTexto(`${c.nome || ""} ${c.cpf || ""} ${c.celular || ""}`).includes(termo))
+      .map((c) => ({
+        ...c,
+        pacotesLista: obterPacotesCliente(c),
+      }))
+      .filter((c) => c.pacotesLista.length > 0);
+  }, [clientes, buscaTodosPacotes]);
+
+  const gruposAcrescimosPorData = useMemo(() => {
+    const mapa = new Map();
+    for (const item of acrescimosDocs) {
+      const dataRef =
+        normalizarDataIso(item.data) ||
+        (item.criadoEm?.toDate ? toIsoLocal(item.criadoEm.toDate()) : "");
+      if (!dataNoIntervalo(dataRef, dataInicio, dataFim)) continue;
+      if (!mapa.has(dataRef)) mapa.set(dataRef, { data: dataRef, totalSessoes: 0, itens: [] });
+      const grupo = mapa.get(dataRef);
+      grupo.totalSessoes += Number(item.sessoesAdicionadas) || 0;
+      grupo.itens.push({ ...item, dataNorm: dataRef });
+    }
+    return Array.from(mapa.values()).sort((a, b) => b.data.localeCompare(a.data));
+  }, [acrescimosDocs, dataInicio, dataFim]);
+
+  const salvarEdicaoPacoteCliente = async (e) => {
+    e.preventDefault();
+    if (!pacoteEditModal || salvandoPacoteEdit) return;
+    setSalvandoPacoteEdit(true);
+    try {
+      const cli = clientes.find(
+        (c) => c.id === pacoteEditModal.clienteId || (c.idsMesclados || []).includes(pacoteEditModal.clienteId)
+      );
+      if (!cli) return;
+
+      const form = pacoteEditModal.form;
+      const contratoAtualizado = {
+        ...criarContratoVazio(),
+        ...form,
+        numSessoes: Math.max(0, Number(form.numSessoes) || 0),
+        valorUnitario: Math.max(0, Number(form.valorUnitario) || 0),
+        desconto: Math.max(0, Number(form.desconto) || 0),
+        parcelas: Math.max(1, Number(form.parcelas) || 1),
+        assinaturaEmpresa: ASSINATURA_EMPRESA_SVG,
+      };
+
+      const listaAtual = obterPacotesCliente(cli);
+      const novaLista = listaAtual.map((p) =>
+        p.id === pacoteEditModal.pacoteId
+          ? { ...p, nome: contratoAtualizado.plano || p.nome || "Pacote", contrato: contratoAtualizado }
+          : p
+      );
+
+      const updates = {
+        pacotesCliente: novaLista,
+        atualizadoEm: serverTimestamp(),
+      };
+      if (cli.pacoteAtivoId === pacoteEditModal.pacoteId || listaAtual[0]?.id === pacoteEditModal.pacoteId) {
+        updates.contrato = contratoAtualizado;
+      }
+
+      await updateDoc(doc(db, "clientes", cli.id), updates);
+      await setDoc(
+        doc(db, "contratos_publicos", montarDocPublicoId(cli.id, pacoteEditModal.pacoteId)),
+        { contrato: contratoAtualizado, atualizadoEm: serverTimestamp() },
+        { merge: true }
+      ).catch(() => {});
+      setPacoteEditModal(null);
+    } finally {
+      setSalvandoPacoteEdit(false);
+    }
+  };
+
+  const apagarPacoteCliente = async (cliente, pct) => {
+    if (!cliente?.id || !pct?.id) return;
+    if (!window.confirm(`Apagar o pacote "${pct.nome || pct.contrato?.plano || "Pacote"}" de ${cliente.nome}?`)) return;
+
+    const listaAtual = obterPacotesCliente(cliente);
+    const restante = listaAtual.filter((p) => p.id !== pct.id);
+    const proximoAtivo = restante.find((p) => p.id === cliente.pacoteAtivoId) || restante[0] || null;
+
+    await updateDoc(doc(db, "clientes", cliente.id), {
+      pacotesCliente: restante,
+      pacoteAtivoId: proximoAtivo?.id || "",
+      contrato: proximoAtivo?.contrato || criarContratoVazio(),
+      sessoesRealizadas: proximoAtivo?.sessoesRealizadas || [],
+      atualizadoEm: serverTimestamp(),
+    });
+    await deleteDoc(doc(db, "contratos_publicos", montarDocPublicoId(cliente.id, pct.id))).catch(() => {});
+  };
 
   const clientesSemPacotes = useMemo(() => {
     void refreshSemPacotesTick;
@@ -2559,6 +2659,8 @@ function ViewRelatorios({ clientes }) {
           ["vendas", "Vendas (NF)"],
           ["areas_pulsos", "Áreas e Pulsos"],
           ["por_cliente", "Clientes"],
+          ["todos_pacotes", "Pacotes por Cliente"],
+          ["acrescimos_data", "Acréscimos por Data"],
           ["sem_pacotes", `Clientes sem pacotes (${clientesSemPacotes.length})`],
           ["a_vencer", `Clientes com pacotes a vencer (${clientesComPacotesAVencer.length})`],
           ["sem_agendamento", `Clientes s/ Agendamento (${clientesSemAgendamento.length})`],
@@ -2645,6 +2747,114 @@ function ViewRelatorios({ clientes }) {
               ))}
             </div>
           ))}
+        </div>
+      )}
+
+      {subAba === "todos_pacotes" && (
+        <div className="space-y-3 text-xs">
+          <input
+            value={buscaTodosPacotes}
+            onChange={(e) => setBuscaTodosPacotes(e.target.value)}
+            placeholder="Buscar cliente por nome, CPF ou celular..."
+            className="w-full border rounded-xl px-3 py-2 bg-white"
+          />
+          {clientesComTodosPacotes.map((cli) => (
+            <div key={cli.id} className="bg-white rounded-2xl border p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
+                <div>
+                  <p className="font-bold text-sm text-slate-900">{cli.nome}</p>
+                  <p className="text-[11px] text-slate-500">{cli.cpf || "Sem CPF"} • {cli.celular || "Sem celular"}</p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-teal-50 text-teal-800 font-bold">
+                  {cli.pacotesLista.length} pacote(s)
+                </span>
+              </div>
+              <div className="space-y-2">
+                {cli.pacotesLista.map((pct) => {
+                  const ct = pct.contrato || {};
+                  const compradas = Number(ct.numSessoes) || 0;
+                  const usadas = (pct.sessoesRealizadas || []).reduce((a, s) => a + (Number(s?.sessoesAbatidas) || 1), 0);
+                  return (
+                    <div key={pct.id} className="border rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
+                      <div className="space-y-0.5">
+                        <p className="font-bold text-slate-800">
+                          {pct.nome || ct.plano || "Pacote"} • {usadas}/{compradas} sessões
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          Áreas: {ct.servicos || "-"} • Validade: {formatarDataBR(ct.validadeAte)} • NF: {ct.numeroNF || "-"}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPacoteEditModal({
+                              clienteId: cli.id,
+                              clienteNome: cli.nome,
+                              pacoteId: pct.id,
+                              form: { ...criarContratoVazio(), ...ct, plano: ct.plano || pct.nome || "" },
+                            })
+                          }
+                          className="px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 font-semibold flex items-center gap-1"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" /> Editar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => apagarPacoteCliente(cli, pct)}
+                          className="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 font-semibold flex items-center gap-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Apagar
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {subAba === "acrescimos_data" && (
+        <div className="space-y-3 text-xs">
+          {gruposAcrescimosPorData.length === 0 ? (
+            <div className="bg-white rounded-xl border p-4 text-center text-slate-500">
+              Nenhum acréscimo de pacote encontrado no período selecionado.
+            </div>
+          ) : (
+            gruposAcrescimosPorData.map((grupo) => (
+              <div key={grupo.data} className="bg-white rounded-2xl border overflow-hidden">
+                <div className="px-4 py-2.5 bg-slate-50 border-b flex items-center justify-between font-bold text-slate-800">
+                  <span>{formatarDiaSemanaDataBR(grupo.data)}</span>
+                  <span className="text-teal-800">+{grupo.totalSessoes} sessão(ões)</span>
+                </div>
+                <div className="divide-y">
+                  {grupo.itens.map((item) => (
+                    <div key={item.id} className="p-3 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-slate-900">
+                          {item.clienteNome} • {item.area || "Área"} • <strong>+{item.sessoesAdicionadas || 1} sessão(ões)</strong>
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          Responsável: {item.responsavel || "-"}
+                          {item.observacao ? ` • Obs.: ${item.observacao}` : ""}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => deleteDoc(doc(db, "acrescimos_pacotes", item.id))}
+                        className="p-1.5 rounded-lg bg-rose-50 text-rose-600"
+                        title="Excluir registro de acréscimo"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))
+          )}
         </div>
       )}
 
@@ -2752,6 +2962,33 @@ function ViewRelatorios({ clientes }) {
               <div className="p-4 text-center text-slate-500">Todos os clientes com pacote válido já têm agendamento.</div>
             )}
           </div>
+        </div>
+      )}
+
+      {pacoteEditModal && (
+        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
+          <form onSubmit={salvarEdicaoPacoteCliente} className="bg-white w-full max-w-lg rounded-2xl p-5 space-y-3 text-xs">
+            <div className="flex justify-between items-center border-b pb-2">
+              <h3 className="font-bold text-sm">Editar Pacote — {pacoteEditModal.clienteNome}</h3>
+              <button type="button" onClick={() => setPacoteEditModal(null)}><X className="w-4 h-4" /></button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <input value={pacoteEditModal.form.plano || ""} onChange={(e) => setPacoteEditModal((p) => ({ ...p, form: { ...p.form, plano: e.target.value } }))} placeholder="Plano" className="border rounded-lg px-3 py-2" />
+              <input type="date" value={normalizarDataIso(pacoteEditModal.form.dataContrato) || ""} onChange={(e) => setPacoteEditModal((p) => ({ ...p, form: { ...p.form, dataContrato: e.target.value } }))} className="border rounded-lg px-3 py-2" />
+              <input type="date" value={normalizarDataIso(pacoteEditModal.form.validadeAte) || ""} onChange={(e) => setPacoteEditModal((p) => ({ ...p, form: { ...p.form, validadeAte: e.target.value } }))} className="border rounded-lg px-3 py-2" />
+              <input type="number" min="0" value={pacoteEditModal.form.numSessoes ?? 0} onChange={(e) => setPacoteEditModal((p) => ({ ...p, form: { ...p.form, numSessoes: e.target.value } }))} placeholder="Nº sessões" className="border rounded-lg px-3 py-2" />
+              <input type="number" step="0.01" value={pacoteEditModal.form.valorUnitario ?? 99} onChange={(e) => setPacoteEditModal((p) => ({ ...p, form: { ...p.form, valorUnitario: e.target.value } }))} placeholder="Valor sessão" className="border rounded-lg px-3 py-2" />
+              <input type="number" step="0.01" value={pacoteEditModal.form.desconto ?? 0} onChange={(e) => setPacoteEditModal((p) => ({ ...p, form: { ...p.form, desconto: e.target.value } }))} placeholder="Desconto" className="border rounded-lg px-3 py-2" />
+              <input value={pacoteEditModal.form.numeroNF || ""} onChange={(e) => setPacoteEditModal((p) => ({ ...p, form: { ...p.form, numeroNF: e.target.value } }))} placeholder="Nº NF" className="border rounded-lg px-3 py-2" />
+              <input value={pacoteEditModal.form.servicos || ""} onChange={(e) => setPacoteEditModal((p) => ({ ...p, form: { ...p.form, servicos: e.target.value } }))} placeholder="Serviços / Áreas" className="sm:col-span-2 border rounded-lg px-3 py-2" />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setPacoteEditModal(null)} className="px-4 py-2 rounded-xl border">Cancelar</button>
+              <button type="submit" disabled={salvandoPacoteEdit} className="px-4 py-2 rounded-xl bg-teal-600 text-white font-bold">
+                {salvandoPacoteEdit ? "Salvando..." : "Salvar Pacote"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
