@@ -2096,6 +2096,14 @@ function ViewRelatorios({ clientes }) {
   const [buscaPorCliente, setBuscaPorCliente] = useState("");
   const [buscaSemPacotes, setBuscaSemPacotes] = useState("");
   const [buscaAVencer, setBuscaAVencer] = useState("");
+  const [refreshSemPacotesTick, setRefreshSemPacotesTick] = useState(0);
+  const [ultimaAtualizacaoSemPacotes, setUltimaAtualizacaoSemPacotes] = useState(() =>
+    new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+  );
+  const [refreshAgendaTick, setRefreshAgendaTick] = useState(0);
+  const [ultimaAtualizacaoAgenda, setUltimaAtualizacaoAgenda] = useState(() =>
+    new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+  );
   const [agendamentosRel, setAgendamentosRel] = useState([]);
   const [vendasDocs, setVendasDocs] = useState([]);
   const [nfDrafts, setNfDrafts] = useState({});
@@ -2103,7 +2111,10 @@ function ViewRelatorios({ clientes }) {
   const [sessaoEditModal, setSessaoEditModal] = useState(null);
 
   useEffect(() => {
-    const u1 = onSnapshot(query(collection(db, "agendamentos"), orderBy("data", "asc")), (s) => setAgendamentosRel(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
+    const u1 = onSnapshot(query(collection(db, "agendamentos"), orderBy("data", "asc")), (s) => {
+      setAgendamentosRel(s.docs.map((d) => ({ id: d.id, ...d.data() })));
+      setUltimaAtualizacaoAgenda(new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }));
+    });
     const u2 = onSnapshot(query(collection(db, "vendas_contratos"), orderBy("criadoEm", "desc")), (s) => {
       const docs = s.docs.map((d) => ({ id: d.id, ...d.data() }));
       setVendasDocs(docs);
@@ -2203,6 +2214,7 @@ function ViewRelatorios({ clientes }) {
   }, [clientes, buscaPorCliente, dataInicio, dataFim]);
 
   const clientesSemPacotes = useMemo(() => {
+    void refreshSemPacotesTick;
     const termo = normalizarTexto(buscaSemPacotes);
     return clientes
       .filter((c) => !termo || normalizarTexto(`${c.nome} ${c.cpf} ${c.celular}`).includes(termo))
@@ -2220,7 +2232,7 @@ function ViewRelatorios({ clientes }) {
         return { ...c, motivo };
       })
       .filter(Boolean);
-  }, [clientes, buscaSemPacotes, hoje]);
+  }, [clientes, buscaSemPacotes, hoje, refreshSemPacotesTick]);
 
   const clientesComPacotesAVencer = useMemo(() => {
     const termo = normalizarTexto(buscaAVencer);
@@ -2248,16 +2260,32 @@ function ViewRelatorios({ clientes }) {
   }, [clientes, buscaAVencer, mesAtual, hoje]);
 
   const clientesSemAgendamento = useMemo(() => {
-    const ids = new Set(agendamentosRel.filter((a) => a.status !== "Cancelado" && a.status !== "Concluído" && (a.data || "") >= hoje).map((a) => a.clienteId));
+    void refreshAgendaTick;
+    const ativosFuturos = agendamentosRel.filter((a) => {
+      if (a.status === "Cancelado" || a.status === "Concluído") return false;
+      const dataNorm = normalizarDataIso(a.data);
+      return dataNorm && dataNorm >= hoje;
+    });
+
+    const idsAgendados = new Set(ativosFuturos.map((a) => a.clienteId).filter(Boolean));
+    const nomesAgendados = new Set(ativosFuturos.map((a) => normalizarTexto(a.clienteNome || "")).filter(Boolean));
+    const fonesAgendados = new Set(ativosFuturos.map((a) => soDigitos(a.celular || "")).filter((d) => d.length >= 8));
+
     return clientes.filter((c) => {
-      if (ids.has(c.id)) return false;
+      const foneCli = soDigitos(c.celular || "");
+      const jaAgendado =
+        idsAgendados.has(c.id) ||
+        nomesAgendados.has(normalizarTexto(c.nome || "")) ||
+        (foneCli.length >= 8 && fonesAgendados.has(foneCli));
+      if (jaAgendado) return false;
+
       return obterPacotesCliente(c).some((pct) => {
         const comp = Number(pct.contrato?.numSessoes) || 0;
         const us = (pct.sessoesRealizadas || []).reduce((a, s) => a + (Number(s?.sessoesAbatidas) || 1), 0);
         return comp > us && !isPlanoExpirado(pct.contrato?.validadeAte);
       });
     });
-  }, [clientes, agendamentosRel, hoje]);
+  }, [clientes, agendamentosRel, hoje, refreshAgendaTick]);
 
   const salvarEdicaoSessao = async (e) => {
     e.preventDefault();
@@ -2374,6 +2402,21 @@ function ViewRelatorios({ clientes }) {
 
       {subAba === "sem_pacotes" && (
         <div className="space-y-3 text-xs">
+          <div className="bg-slate-50 border rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-slate-700">
+              Sincronizado com pacotes e validades • Último refresh: <strong>{ultimaAtualizacaoSemPacotes}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setRefreshSemPacotesTick((t) => t + 1);
+                setUltimaAtualizacaoSemPacotes(new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }));
+              }}
+              className="px-3 py-1.5 rounded-lg bg-teal-600 text-white font-semibold hover:bg-teal-700 flex items-center gap-1.5"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Atualizar lista
+            </button>
+          </div>
           <input value={buscaSemPacotes} onChange={(e) => setBuscaSemPacotes(e.target.value)} placeholder="Buscar cliente sem pacote válido..." className="w-full border rounded-xl px-3 py-2 bg-white" />
           <div className="bg-white rounded-xl border divide-y">
             {clientesSemPacotes.map((c) => (
@@ -2435,6 +2478,21 @@ function ViewRelatorios({ clientes }) {
 
       {subAba === "sem_agendamento" && (
         <div className="space-y-3 text-xs">
+          <div className="bg-slate-50 border rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-slate-700">
+              Sincronizado em tempo real com a Agenda • Último refresh: <strong>{ultimaAtualizacaoAgenda}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setRefreshAgendaTick((t) => t + 1);
+                setUltimaAtualizacaoAgenda(new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }));
+              }}
+              className="px-3 py-1.5 rounded-lg bg-teal-600 text-white font-semibold hover:bg-teal-700 flex items-center gap-1.5"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Atualizar lista
+            </button>
+          </div>
           <div className="bg-white rounded-xl border divide-y">
             {clientesSemAgendamento.map((c) => (
               <div key={c.id} className="p-3 flex justify-between items-center">
@@ -2442,6 +2500,9 @@ function ViewRelatorios({ clientes }) {
                 {c.celular && <button type="button" onClick={() => abrirWhatsAppMesmaAba(null, formatarWhatsAppLink(c.celular, `Olá ${c.nome}! Vamos agendar sua próxima sessão na BeFree?`))} className="px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold">Chamar</button>}
               </div>
             ))}
+            {clientesSemAgendamento.length === 0 && (
+              <div className="p-4 text-center text-slate-500">Todos os clientes com pacote válido já têm agendamento.</div>
+            )}
           </div>
         </div>
       )}
