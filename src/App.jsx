@@ -51,6 +51,7 @@ import {
   PackagePlus,
   Cpu,
   Merge,
+  Cake,
 } from "lucide-react";
 
 const firebaseConfig = {
@@ -1286,6 +1287,7 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], userEmail = "
   const [sessPac, setSessPac] = useState(12);
   const [valPac, setValPac] = useState(99);
   const [feedback, setFeedback] = useState("");
+  const [importandoCsv, setImportandoCsv] = useState(false);
   const [agendamentosAdmin, setAgendamentosAdmin] = useState([]);
   const [limpandoAgDup, setLimpandoAgDup] = useState(false);
   const inputCsvRef = useRef(null);
@@ -1419,7 +1421,7 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], userEmail = "
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const linhas = (await file.text()).split(/\r?\n/).filter((l) => l.trim());
+      const linhas = (await file.text()).replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim());
       const sep = linhas[0]?.includes(";") ? ";" : ",";
       const splitLinha = (l) => l.split(new RegExp(`${sep}(?=(?:[^"]*"[^"]*")*[^"]*$)`, "g")).map((v) => v.replace(/^"|"$/g, "").trim());
       const cab = splitLinha(linhas[0]).map((h) => normalizarTexto(h));
@@ -1493,115 +1495,137 @@ function ViewAdmin({ clientes = [], pacotes = [], atendentes = [], userEmail = "
           <input
             ref={inputCsvRef}
             type="file"
-            accept=".csv"
+            accept=".csv,text/csv"
             className="hidden"
             onChange={async (e) => {
               const file = e.target.files?.[0];
               if (!file) return;
-              const texto = await file.text();
-              const linhas = texto.split(/\r?\n/).filter((l) => l.trim());
-              if (linhas.length < 2) return;
-              const sep = linhas[0].includes(";") ? ";" : ",";
-              const splitCsv = (l) =>
-                l
-                  .split(new RegExp(`${sep}(?=(?:[^"]*"[^"]*")*[^"]*$)`, "g"))
-                  .map((v) => v.replace(/^"|"$/g, "").trim());
-
-              const headers = splitCsv(linhas[0]).map((h) => normalizarTexto(h));
-              const idx = (nomes) => headers.findIndex((h) => nomes.some((n) => h.includes(n)));
-              const iNome = idx(["nome"]);
-              const iFone = idx(["telefone", "celular"]);
-              const iEmail = idx(["email"]);
-              const iNasc = idx(["nascimento", "datanasc"]);
-              const iCpf = idx(["cpf"]);
-              const iEnd = idx(["endereco"]);
-              const iNum = idx(["numero"]);
-              const iBairro = idx(["bairro"]);
-              const iCidade = idx(["cidade"]);
-              const iCep = idx(["cep"]);
-
-              const mapaCpf = new Map();
-              const mapaFone = new Map();
-              const mapaNome = new Map();
-              for (const c of clientes) {
-                const cCpf = soDigitos(c.cpf);
-                const cFone = soDigitos(c.celular);
-                const cNome = normalizarTexto(c.nome);
-                if (cCpf.length === 11) mapaCpf.set(cCpf, c);
-                if (cFone.length >= 8) mapaFone.set(cFone, c);
-                if (cNome) mapaNome.set(cNome, c);
-              }
-
-              let atualizados = 0;
-              let criados = 0;
-
-              for (let i = 1; i < linhas.length; i++) {
-                const cols = splitCsv(linhas[i]);
-                const nome = (iNome >= 0 ? cols[iNome] : "") || "";
-                if (!nome) continue;
-                const celular = (iFone >= 0 ? cols[iFone] : "") || "";
-                const email = (iEmail >= 0 ? cols[iEmail] : "") || "";
-                const dataNasc = normalizarDataIso(iNasc >= 0 ? cols[iNasc] : "") || "";
-                const cpf = (iCpf >= 0 ? cols[iCpf] : "") || "";
-                const endereco = (iEnd >= 0 ? cols[iEnd] : "") || "";
-                const numero = (iNum >= 0 ? cols[iNum] : "") || "";
-                const bairro = (iBairro >= 0 ? cols[iBairro] : "") || "";
-                const cidade = (iCidade >= 0 ? cols[iCidade] : "") || "Mamanguape";
-                const cep = (iCep >= 0 ? cols[iCep] : "") || "";
-
-                const existente =
-                  mapaCpf.get(soDigitos(cpf)) ||
-                  mapaFone.get(soDigitos(celular)) ||
-                  mapaNome.get(normalizarTexto(nome)) ||
-                  null;
-
-                if (existente) {
-                  const patch = {};
-                  if (!soDigitos(existente.cpf) && soDigitos(cpf).length === 11) patch.cpf = cpf;
-                  if (!normalizarDataIso(existente.dataNasc) && dataNasc) patch.dataNasc = dataNasc;
-                  if (!(existente.email || "").trim() && email) patch.email = email;
-                  if (!(existente.endereco || "").trim() && endereco) patch.endereco = endereco;
-                  if (!(existente.numero || "").trim() && numero) patch.numero = numero;
-                  if (!(existente.bairro || "").trim() && bairro) patch.bairro = bairro;
-                  if (!(existente.cidade || "").trim() && cidade) patch.cidade = cidade;
-                  if (!soDigitos(existente.cep) && soDigitos(cep)) patch.cep = cep;
-                  if (!soDigitos(existente.celular) && soDigitos(celular)) patch.celular = celular;
-
-                  if (Object.keys(patch).length > 0) {
-                    patch.atualizadoEm = serverTimestamp();
-                    await updateDoc(doc(db, "clientes", existente.id), patch);
-                    atualizados++;
-                  }
-                } else {
-                  await addDoc(collection(db, "clientes"), {
-                    ...criarFormularioVazio(),
-                    nome,
-                    cpf,
-                    celular,
-                    email,
-                    dataNasc,
-                    endereco,
-                    numero,
-                    bairro,
-                    cidade,
-                    cep,
-                    criadoEm: serverTimestamp(),
-                    atualizadoEm: serverTimestamp(),
-                  });
-                  criados++;
+              setImportandoCsv(true);
+              setFeedback(`Lendo ${file.name}...`);
+              try {
+                const texto = (await file.text()).replace(/^\uFEFF/, "");
+                const linhas = texto.split(/\r?\n/).filter((l) => l.trim());
+                if (linhas.length < 2) {
+                  setFeedback("CSV vazio ou sem linhas de dados.");
+                  return;
                 }
-              }
+                const sep = linhas[0].includes(";") ? ";" : ",";
+                const splitCsv = (l) =>
+                  l
+                    .split(new RegExp(`${sep}(?=(?:[^"]*"[^"]*")*[^"]*$)`, "g"))
+                    .map((v) => v.replace(/^"|"$/g, "").trim());
 
-              setFeedback(`Merge concluído: ${atualizados} ficha(s) atualizada(s), ${criados} nova(s) criada(s).`);
-              e.target.value = "";
+                const headers = splitCsv(linhas[0]).map((h) => normalizarTexto(h));
+                const idx = (nomes) => headers.findIndex((h) => nomes.some((n) => h.includes(n)));
+                const iNome = idx(["nome"]);
+                const iFone = idx(["telefone", "celular"]);
+                const iEmail = idx(["email"]);
+                const iNasc = idx(["nascimento", "datanasc"]);
+                const iCpf = idx(["cpf"]);
+                const iEnd = idx(["endereco"]);
+                const iNum = idx(["numero"]);
+                const iBairro = idx(["bairro"]);
+                const iCidade = idx(["cidade"]);
+                const iCep = idx(["cep"]);
+
+                const mapaCpf = new Map();
+                const mapaFone = new Map();
+                const mapaNome = new Map();
+                for (const c of clientes) {
+                  const cCpf = soDigitos(c.cpf);
+                  const cFone = soDigitos(c.celular);
+                  const cNome = normalizarTexto(c.nome);
+                  if (cCpf.length === 11) mapaCpf.set(cCpf, c);
+                  if (cFone.length >= 8) mapaFone.set(cFone, c);
+                  if (cNome) mapaNome.set(cNome, c);
+                }
+
+                let atualizados = 0;
+                let criados = 0;
+                let ignorados = 0;
+
+                for (let i = 1; i < linhas.length; i++) {
+                  const cols = splitCsv(linhas[i]);
+                  const nome = (iNome >= 0 ? cols[iNome] : "") || "";
+                  if (!nome) {
+                    ignorados++;
+                    continue;
+                  }
+                  const celular = (iFone >= 0 ? cols[iFone] : "") || "";
+                  const email = (iEmail >= 0 ? cols[iEmail] : "") || "";
+                  const dataNasc = normalizarDataIso(iNasc >= 0 ? cols[iNasc] : "") || "";
+                  const cpf = (iCpf >= 0 ? cols[iCpf] : "") || "";
+                  const endereco = (iEnd >= 0 ? cols[iEnd] : "") || "";
+                  const numero = (iNum >= 0 ? cols[iNum] : "") || "";
+                  const bairro = (iBairro >= 0 ? cols[iBairro] : "") || "";
+                  const cidade = (iCidade >= 0 ? cols[iCidade] : "") || "Mamanguape";
+                  const cep = (iCep >= 0 ? cols[iCep] : "") || "";
+
+                  const existente =
+                    mapaCpf.get(soDigitos(cpf)) ||
+                    mapaFone.get(soDigitos(celular)) ||
+                    mapaNome.get(normalizarTexto(nome)) ||
+                    null;
+
+                  if (existente) {
+                    const patch = {};
+                    if (!soDigitos(existente.cpf) && soDigitos(cpf).length === 11) patch.cpf = cpf;
+                    if (!normalizarDataIso(existente.dataNasc) && dataNasc) patch.dataNasc = dataNasc;
+                    if (!(existente.email || "").trim() && email) patch.email = email;
+                    if (!(existente.endereco || "").trim() && endereco) patch.endereco = endereco;
+                    if (!(existente.numero || "").trim() && numero) patch.numero = numero;
+                    if (!(existente.bairro || "").trim() && bairro) patch.bairro = bairro;
+                    if (!(existente.cidade || "").trim() && cidade) patch.cidade = cidade;
+                    if (!soDigitos(existente.cep) && soDigitos(cep)) patch.cep = cep;
+                    if (!soDigitos(existente.celular) && soDigitos(celular)) patch.celular = celular;
+
+                    if (Object.keys(patch).length > 0) {
+                      patch.atualizadoEm = serverTimestamp();
+                      await updateDoc(doc(db, "clientes", existente.id), patch);
+                      atualizados++;
+                    }
+                  } else {
+                    await addDoc(collection(db, "clientes"), {
+                      ...criarFormularioVazio(),
+                      nome,
+                      cpf,
+                      celular,
+                      email,
+                      dataNasc,
+                      endereco,
+                      numero,
+                      bairro,
+                      cidade,
+                      cep,
+                      criadoEm: serverTimestamp(),
+                      atualizadoEm: serverTimestamp(),
+                    });
+                    criados++;
+                  }
+
+                  if (i % 50 === 0) {
+                    setFeedback(`Processando ${i}/${linhas.length - 1}... (${atualizados} atualizados, ${criados} criados)`);
+                  }
+                }
+
+                setFeedback(
+                  `Merge concluído: ${atualizados} ficha(s) atualizada(s), ${criados} nova(s) criada(s)${ignorados ? `, ${ignorados} linha(s) sem nome ignorada(s)` : ""}.`
+                );
+              } catch (err) {
+                setFeedback(`Erro ao importar CSV: ${err?.message || "falha desconhecida"}`);
+              } finally {
+                setImportandoCsv(false);
+                e.target.value = "";
+              }
             }}
           />
           <button
             type="button"
+            disabled={importandoCsv}
             onClick={() => inputCsvRef.current?.click()}
-            className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold"
+            className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold disabled:opacity-50"
           >
-            Selecionar CSV para Merge (clientes_merge_befree.csv)
+            {importandoCsv ? "Importando..." : "Selecionar CSV para Merge (clientes_merge_befree.csv)"}
           </button>
         </div>
       )}
@@ -2750,6 +2774,211 @@ function ViewRelatorios({ clientes }) {
   );
 }
 
+function ViewAniversarios({ clientes = [] }) {
+  const hoje = toIsoLocal(new Date());
+  const [mesSelecionado, setMesSelecionado] = useState(hoje.slice(5, 7));
+  const [busca, setBusca] = useState("");
+  const [apenasHoje, setApenasHoje] = useState(false);
+  const [enviadosHoje, setEnviadosHoje] = useState({});
+  const [copiadoId, setCopiadoId] = useState("");
+  const [mensagemBase, setMensagemBase] = useState(
+    "Feliz aniversário, {nome}! 🎂✨ A equipe BeFree deseja muita saúde, paz e alegria. Temos um presente especial para você neste mês!"
+  );
+
+  const meses = [
+    ["01", "Janeiro"], ["02", "Fevereiro"], ["03", "Março"], ["04", "Abril"],
+    ["05", "Maio"], ["06", "Junho"], ["07", "Julho"], ["08", "Agosto"],
+    ["09", "Setembro"], ["10", "Outubro"], ["11", "Novembro"], ["12", "Dezembro"],
+  ];
+
+  const gruposPorDia = useMemo(() => {
+    const termo = normalizarTexto(busca);
+    const hojeMd = hoje.slice(5, 10);
+    const mapa = new Map();
+
+    for (const c of clientes) {
+      const iso = normalizarDataIso(c.dataNasc);
+      if (!iso || iso.length < 10) continue;
+      const md = iso.slice(5, 10);
+      const mm = iso.slice(5, 7);
+      const dd = iso.slice(8, 10);
+
+      if (apenasHoje) {
+        if (md !== hojeMd) continue;
+      } else if (mesSelecionado !== "todos" && mm !== mesSelecionado) {
+        continue;
+      }
+
+      if (termo && !normalizarTexto(`${c.nome || ""} ${c.celular || ""} ${c.cpf || ""}`).includes(termo)) {
+        continue;
+      }
+
+      const anoNasc = Number(iso.slice(0, 4));
+      const anoAtual = Number(hoje.slice(0, 4));
+      const idade = anoNasc > 1900 ? anoAtual - anoNasc - (md > hojeMd ? 1 : 0) : null;
+
+      if (!mapa.has(md)) {
+        mapa.set(md, { md, mm, dd, ehHoje: md === hojeMd, itens: [] });
+      }
+      mapa.get(md).itens.push({ ...c, iso, idade });
+    }
+
+    return Array.from(mapa.values())
+      .sort((a, b) => a.md.localeCompare(b.md))
+      .map((g) => ({
+        ...g,
+        itens: g.itens.sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt-BR")),
+      }));
+  }, [clientes, mesSelecionado, busca, apenasHoje, hoje]);
+
+  const totalAniversariantes = useMemo(
+    () => gruposPorDia.reduce((acc, g) => acc + g.itens.length, 0),
+    [gruposPorDia]
+  );
+
+  const montarMensagem = (cliente) => {
+    const primeiroNome = (cliente.nome || "Cliente").trim().split(/\s+/)[0];
+    return mensagemBase
+      .replaceAll("{nome}", primeiroNome)
+      .replaceAll("{nome_completo}", cliente.nome || "Cliente");
+  };
+
+  return (
+    <div className="space-y-4 text-xs">
+      <div className="bg-white rounded-2xl border p-4 space-y-3 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-bold text-teal-800 flex items-center gap-2">
+            <Cake className="w-5 h-5" /> Aniversários ({totalAniversariantes})
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setApenasHoje((v) => !v)}
+              className={`px-3 py-1.5 rounded-xl font-bold border ${
+                apenasHoje ? "bg-amber-500 text-white border-amber-500" : "bg-amber-50 text-amber-900 border-amber-200"
+              }`}
+            >
+              Hoje ({formatarDataBR(hoje).slice(0, 5)})
+            </button>
+            <select
+              disabled={apenasHoje}
+              value={mesSelecionado}
+              onChange={(e) => setMesSelecionado(e.target.value)}
+              className="border rounded-xl px-3 py-1.5 bg-white font-semibold disabled:opacity-50"
+            >
+              <option value="todos">Todos os meses</option>
+              {meses.map(([val, nome]) => (
+                <option key={val} value={val}>{nome}</option>
+              ))}
+            </select>
+            <input
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              placeholder="Buscar cliente..."
+              className="border rounded-xl px-3 py-1.5 bg-white"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <label className="block font-semibold text-slate-600">
+            Modelo de mensagem WhatsApp (use {"{nome}"} ou {"{nome_completo}"})
+          </label>
+          <textarea
+            rows={2}
+            value={mensagemBase}
+            onChange={(e) => setMensagemBase(e.target.value)}
+            className="w-full border rounded-xl px-3 py-2 bg-slate-50"
+          />
+        </div>
+      </div>
+
+      {gruposPorDia.length === 0 ? (
+        <div className="bg-white rounded-2xl border p-6 text-center text-slate-500">
+          Nenhum aniversariante encontrado para o filtro selecionado.
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {gruposPorDia.map((grupo) => (
+            <div
+              key={grupo.md}
+              className={`bg-white rounded-2xl border overflow-hidden ${
+                grupo.ehHoje ? "border-amber-400 ring-2 ring-amber-200" : "border-slate-200"
+              }`}
+            >
+              <div className={`px-4 py-2.5 border-b flex items-center justify-between font-bold ${
+                grupo.ehHoje ? "bg-amber-50 text-amber-950" : "bg-slate-50 text-slate-800"
+              }`}>
+                <span>
+                  Dia {grupo.dd}/{grupo.mm} {grupo.ehHoje ? "• HOJE 🎂" : ""}
+                </span>
+                <span className="text-[11px] font-semibold">
+                  {grupo.itens.length} aniversariante(s)
+                </span>
+              </div>
+              <div className="divide-y">
+                {grupo.itens.map((c) => {
+                  const msg = montarMensagem(c);
+                  const zapUrl = formatarWhatsAppLink(c.celular, msg);
+                  const jaEnviado = Boolean(enviadosHoje[c.id]);
+                  return (
+                    <div key={c.id} className="p-3 flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="font-bold text-slate-900">
+                          {c.nome}
+                          {c.idade != null && c.idade > 0 ? ` • ${c.idade} anos` : ""}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          Nasc.: {formatarDataBR(c.iso)} • {c.celular || "Sem celular"}
+                        </p>
+                        <p className="text-[11px] text-slate-600 bg-slate-50 border rounded-lg px-2.5 py-1.5 mt-1">
+                          {msg}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {jaEnviado && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                            Enviado
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(msg);
+                            setCopiadoId(c.id);
+                            setTimeout(() => setCopiadoId(""), 2000);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg border text-slate-700 font-semibold hover:bg-slate-50 flex items-center gap-1"
+                        >
+                          <Copy className="w-3.5 h-3.5" /> {copiadoId === c.id ? "Copiado!" : "Copiar"}
+                        </button>
+                        {zapUrl ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              abrirWhatsAppMesmaAba(null, zapUrl);
+                              setEnviadosHoje((p) => ({ ...p, [c.id]: true }));
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 flex items-center gap-1"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" /> {jaEnviado ? "Reenviar" : "WhatsApp"}
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-rose-600 font-semibold">Sem WhatsApp</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ViewEscalas({ atendentes = [], userEmail = "" }) {
   const hojeIso = toIsoLocal(new Date());
   const [modoVisao, setModoVisao] = useState("mes");
@@ -3181,6 +3410,7 @@ export default function App() {
     { id: "maquinas", label: "Máquinas", icon: Cpu },
     { id: "caixa", label: "Caixa", icon: Wallet },
     { id: "relatorios", label: "Relatórios", icon: BarChart3 },
+    { id: "aniversarios", label: "Aniversários", icon: Cake },
     { id: "escalas", label: "Escalas", icon: Calendar },
   ];
 
@@ -3224,6 +3454,7 @@ export default function App() {
         {abaAtiva === "maquinas" && <ViewMaquinas registrosMaquinas={registrosMaquinas} />}
         {abaAtiva === "caixa" && <ViewCaixa movimentacoes={movimentacoesCaixa} />}
         {abaAtiva === "relatorios" && <ViewRelatorios clientes={clientes} />}
+        {abaAtiva === "aniversarios" && <ViewAniversarios clientes={clientes} />}
         {abaAtiva === "escalas" && <ViewEscalas atendentes={atendentes} userEmail={user.email} />}
         {abaAtiva === "admin" && isAdmin && <ViewAdmin clientes={clientes} pacotes={pacotes} atendentes={atendentes} userEmail={user.email} />}
         {abaAtiva === "clientes" && (
